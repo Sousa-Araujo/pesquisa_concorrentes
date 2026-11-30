@@ -4,7 +4,10 @@
  *  - preço, entrada, fluxo, área e entrega: da visita do Cliente Oculto
  *    concluída mais recente DENTRO da competência (sem visita no mês, n/i);
  *  - estoque e vendas: dados próprios (vindos do BI do CV ou digitados) e
- *    coletas da Pesquisa no mês;
+ *    coletas da Pesquisa no mês (do agente ou da tabela importada, marcada
+ *    "Tabela"); sem dado no mês, o último mês anterior com dado, marcado;
+ *  - VSO líquido = vendas ÷ (estoque + vendas); VSO bruto = vendas ÷ total
+ *    de unidades do cadastro; estoque bruto = estoque + vendas;
  *  - Sousa com dados do CV: ticket de tabela do estoque e ticket com desconto
  *    (valor de contrato) das vendas do mês substituem os preços da visita;
  *  - Sousa com Comitê de vendas aprovado para a competência: desconto %,
@@ -16,6 +19,7 @@
 import { db } from "@/lib/db/pool";
 import { condicaoDoComite } from "@/lib/data/comite";
 import { aplicarComite, type CondicaoComite } from "@/lib/domain/comite";
+import { calcularEstoqueBruto, calcularVsoBruto } from "@/lib/domain/dashboard";
 import {
   calcularGiro, calcularPreco, lerEntrega, lerParcelas, mesesAteEntrega, nomeComparavel, resumoAtendimento,
   rotuloEntrega, type Giro, type Preco,
@@ -36,7 +40,16 @@ export interface ColunaComparativo {
   vendas: number | null;
   /** Mês (YYYY-MM-01) de onde vieram estoque e vendas, quando não é o mês escolhido. */
   mesDados: string | null;
+  /** VSO líquido: vendas ÷ (estoque + vendas). */
   vso: number | null;
+  /** VSO bruto: vendas ÷ total de unidades do cadastro. */
+  vsoBruto: number | null;
+  /** Estoque + vendas do mês. */
+  estoqueBruto: number | null;
+  /** Total de unidades (UHs) do projeto, do cadastro. */
+  totalUnidades: number | null;
+  /** "tabela" quando estoque e vendas vieram da tabela importada. */
+  fonte: "tabela" | null;
   mesesZerar: number | null;
   giro: Giro;
   notaGeral: number | null;
@@ -56,14 +69,14 @@ const GRAVIDADE = { critica: 4, alta: 3, moderada: 2, baixa: 1 } as Record<strin
 
 export async function montarComparativo(idEmpreendimento: number, mesAno: string): Promise<Comparativo | null> {
   const pool = db();
-  const { rows: [emp] } = await pool.query<{ empreendimento: string }>(
-    `select empreendimento from empreendimentos where id_empreendimento = $1`, [idEmpreendimento],
+  const { rows: [emp] } = await pool.query<{ empreendimento: string; total_unidades: number | null }>(
+    `select empreendimento, total_unidades from empreendimentos where id_empreendimento = $1`, [idEmpreendimento],
   );
   if (!emp) return null;
 
   const [{ rows: concorrentes }, { rows: [proprio] }, { rows: coletas }, { rows: visitas }, comiteSousa] = await Promise.all([
-    pool.query<{ id_concorrente: number; concorrente: string; link_maps: string | null }>(
-      `select id_concorrente, concorrente, link_maps from concorrentes
+    pool.query<{ id_concorrente: number; concorrente: string; link_maps: string | null; total_unidades: number | null }>(
+      `select id_concorrente, concorrente, link_maps, total_unidades from concorrentes
         where id_empreendimento = $1 and ativo order by concorrente`, [idEmpreendimento]),
     // Sem dado no mês escolhido, usa o último mês anterior com dado (e mostra qual).
     pool.query<{ estoque: number; vendas: number; ticket_tabela_centavos: string | null; ticket_desconto_centavos: string | null; mes: string }>(
@@ -71,8 +84,8 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
          from dados_proprios_mensais where id_empreendimento = $1 and mes_ano <= $2
         order by mes_ano desc limit 1`,
       [idEmpreendimento, mesAno]),
-    pool.query<{ id_concorrente: number; estoque: number; vendas: number; mes: string }>(
-      `select distinct on (cm.id_concorrente) cm.id_concorrente, cm.estoque, cm.vendas, to_char(cm.mes_ano, 'YYYY-MM-DD') as mes
+    pool.query<{ id_concorrente: number; estoque: number; vendas: number; mes: string; origem: string }>(
+      `select distinct on (cm.id_concorrente) cm.id_concorrente, cm.estoque, cm.vendas, to_char(cm.mes_ano, 'YYYY-MM-DD') as mes, cm.origem
          from coletas_mensais cm
          join concorrentes c on c.id_concorrente = cm.id_concorrente
         where c.id_empreendimento = $1 and cm.mes_ano <= $2
@@ -107,7 +120,8 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
 
   function coluna(
     nome: string, proprio: boolean, v: Record<string, unknown> | undefined, estoque: number | null, vendas: number | null,
-    mesDados: string | null, precoCV?: { tabela: number | null; desconto: number | null }, comite?: CondicaoComite | null,
+    mesDados: string | null, totalUnidades: number | null, fonte: "tabela" | null,
+    precoCV?: { tabela: number | null; desconto: number | null }, comite?: CondicaoComite | null,
   ): ColunaComparativo {
     let preco = calcularPreco({
       valorTabelaCentavos: v?.valor_unidade_centavos ? Number(v.valor_unidade_centavos) : null,
@@ -164,6 +178,10 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
       vendas,
       mesDados: mesDados && mesDados !== mesAno ? mesDados : null,
       vso: giro.vso,
+      vsoBruto: vendas !== null ? calcularVsoBruto(vendas, totalUnidades) : null,
+      estoqueBruto: estoque !== null && vendas !== null ? calcularEstoqueBruto(estoque, vendas) : null,
+      totalUnidades,
+      fonte,
       mesesZerar: giro.mesesZerar,
       giro: giro.giro,
       notaGeral: validas.length ? validas.reduce((a, b) => a + b, 0) / validas.length : null,
@@ -177,13 +195,18 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
   }
 
   const colunas = [
-    coluna(emp.empreendimento, true, visitaSousa, proprio?.estoque ?? null, proprio?.vendas ?? null, proprio?.mes ?? null, {
+    coluna(emp.empreendimento, true, visitaSousa, proprio?.estoque ?? null, proprio?.vendas ?? null, proprio?.mes ?? null,
+      emp.total_unidades, null, {
       tabela: proprio?.ticket_tabela_centavos ? Number(proprio.ticket_tabela_centavos) / 100 : null,
       desconto: proprio?.ticket_desconto_centavos ? Number(proprio.ticket_desconto_centavos) / 100 : null,
     }, comiteSousa),
     ...concorrentes.map((c) => {
       const col = coletas.find((x) => x.id_concorrente === c.id_concorrente);
-      return { ...coluna(c.concorrente, false, visitaDe(c), col?.estoque ?? null, col?.vendas ?? null, col?.mes ?? null), linkMaps: c.link_maps };
+      return {
+        ...coluna(c.concorrente, false, visitaDe(c), col?.estoque ?? null, col?.vendas ?? null, col?.mes ?? null,
+          c.total_unidades, col?.origem === "tabela" ? "tabela" : null),
+        linkMaps: c.link_maps,
+      };
     }),
   ];
   return { empreendimento: emp.empreendimento, colunas };

@@ -78,13 +78,14 @@ export default function GestaoEmpreendimentos({
               <th className="px-4 py-3 font-medium">Cidade</th>
               <th className="px-4 py-3 font-medium">Regional</th>
               <th className="px-4 py-3 font-medium">Lançamento</th>
+              <th className="px-4 py-3 text-right font-medium">Unidades</th>
               <th className="px-4 py-3 font-medium">Status</th>
               <th className="px-4 py-3 text-right font-medium">Ações</th>
             </tr>
           </thead>
           <tbody>
             {itens.length === 0 && (
-              <tr><td colSpan={7} className="px-4 py-8 text-center text-ink/50">
+              <tr><td colSpan={8} className="px-4 py-8 text-center text-ink/50">
                 Nenhum empreendimento encontrado.
               </td></tr>
             )}
@@ -95,6 +96,7 @@ export default function GestaoEmpreendimentos({
                 <td className="px-4 py-3">{e.cidade}</td>
                 <td className="px-4 py-3">{e.regional}</td>
                 <td className="px-4 py-3 tabular-nums text-ink/70">{fmtData(e.data_lancamento)}</td>
+                <td className="px-4 py-3 text-right tabular-nums text-ink/70">{e.total_unidades ?? "—"}</td>
                 <td className="px-4 py-3">
                   <span className={`rounded px-2 py-0.5 text-xs ${
                     e.ativo ? "bg-[var(--good-tint)] text-[var(--good-ink)]" : "bg-black/10 text-ink/50"
@@ -147,6 +149,7 @@ function FormEmpreendimento({
   const [cidades, setCidades] = useState<Cidade[]>([]);
   const [ativo, setAtivo] = useState(empreendimento?.ativo ?? true);
   const [lancamento, setLancamento] = useState(empreendimento?.data_lancamento ?? "");
+  const [unidades, setUnidades] = useState(empreendimento?.total_unidades ? String(empreendimento.total_unidades) : "");
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
@@ -168,10 +171,11 @@ function FormEmpreendimento({
     const r = editandoExistente
       ? await editarEmpreendimento(empreendimento!.id_empreendimento, {
           id_cidade: Number(idCidade), empreendimento: nome, ativo, data_lancamento: lancamento || null,
+          total_unidades: unidades ? Number(unidades) : null,
         })
       : await criarEmpreendimento({
           id_empreendimento: Number(id), id_cidade: Number(idCidade), empreendimento: nome, ativo,
-          data_lancamento: lancamento || null,
+          data_lancamento: lancamento || null, total_unidades: unidades ? Number(unidades) : null,
         });
     setSalvando(false);
     if (r.ok) onSalvo();
@@ -221,6 +225,12 @@ function FormEmpreendimento({
           <label className="rotulo" htmlFor="emp-lancamento">Data de lançamento</label>
           <CampoData tipo="data" id="emp-lancamento" className="campo !text-base !py-2" value={lancamento} onChange={setLancamento} />
           <p className="mt-1 text-xs text-ink/40">Opcional.</p>
+        </div>
+        <div>
+          <label className="rotulo" htmlFor="emp-unidades">Total de unidades</label>
+          <input id="emp-unidades" className="campo !text-base !py-2" inputMode="numeric" pattern="[0-9]*" placeholder="Ex.: 300"
+            value={unidades} onChange={(e) => setUnidades(e.target.value.replace(/\D/g, ""))} />
+          <p className="mt-1 text-xs text-ink/40">Opcional. Total de UHs do projeto; é a base do VSO bruto (vendas do mês ÷ total de unidades).</p>
         </div>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={ativo} onChange={(e) => setAtivo(e.target.checked)} />

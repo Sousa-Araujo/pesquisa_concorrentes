@@ -51,8 +51,11 @@ const SECOES: { nome: string; linhas: Linha[] }[] = [
     { rotulo: "Área da unidade", valor: (c) => c.areaM2, fmt: (v) => num(v, " m²"), criterio: "maior" },
   ] },
   { nome: "Estoque", linhas: [
-    { rotulo: "VSO do mês", valor: (c) => c.vso, fmt: pct, criterio: "maior" },
-    { rotulo: "Estoque (UHs)", valor: (c) => c.estoque, fmt: (v) => num(v, " UHs") },
+    { rotulo: "VSO líquido", valor: (c) => c.vso, fmt: pct, criterio: "maior" },
+    { rotulo: "VSO bruto", valor: (c) => c.vsoBruto, fmt: pct, criterio: "maior" },
+    { rotulo: "Estoque líquido (UHs)", valor: (c) => c.estoque, fmt: (v) => num(v, " UHs") },
+    { rotulo: "Estoque bruto (UHs)", valor: (c) => c.estoqueBruto, fmt: (v) => num(v, " UHs") },
+    { rotulo: "Total de unidades", valor: (c) => c.totalUnidades, fmt: (v) => num(v, " UHs") },
   ] },
   { nome: "Outros", linhas: [
     { rotulo: "Entrega", valor: () => null, fmt: (_v, c) => c.entrega },
@@ -148,8 +151,10 @@ export default async function ComparativoPage({
                               <td key={c.nome} style={c.proprio ? { background: FUNDO_SOUSA } : undefined}
                                 className={`whitespace-nowrap px-4 py-2.5 text-right tabular-nums ${top.has(i) ? "font-bold text-[var(--good-ink)]" : "text-ink"}`}>
                                 {txt ?? NI}
-                                {s.nome === "Estoque" && c.mesDados && txt !== null && (
-                                  <span className="block text-[11px] font-normal text-ink/50">dado de {mesCurto(c.mesDados)}</span>
+                                {s.nome === "Estoque" && l.rotulo !== "Total de unidades" && txt !== null && (c.mesDados || c.fonte) && (
+                                  <span className="block text-[11px] font-normal text-ink/50">
+                                    {[c.fonte === "tabela" ? "tabela" : null, c.mesDados ? `dado de ${mesCurto(c.mesDados)}` : null].filter(Boolean).join(" · ")}
+                                  </span>
                                 )}
                               </td>
                             );
@@ -163,7 +168,8 @@ export default async function ComparativoPage({
             </div>
             <p className="text-xs text-ink/50">
               Preço, entrada, fluxo, área e entrega: visita do Cliente Oculto concluída na competência (a mais recente do mês); sem visita no mês, n/i.
-              Estoque e VSO: dados próprios (CV) e coletas da Pesquisa no mês; sem dado no mês, o último mês disponível, indicado abaixo do valor. n/i = não informado.
+              Estoque e VSO: dados próprios (CV) e coletas da Pesquisa no mês; sem pesquisa, a tabela importada (indicada abaixo do valor) e, sem ela, o último mês disponível, também indicado.
+              VSO líquido = vendas ÷ (estoque + vendas); VSO bruto = vendas ÷ total de unidades do cadastro; estoque bruto = estoque + vendas. n/i = não informado.
             </p>
             {cols[0]?.comite && (
               <p className="text-xs text-ink/50">
@@ -183,10 +189,14 @@ export default async function ComparativoPage({
                   <div className={`font-bold ${c.proprio ? "text-[var(--brand-text)]" : "text-ink"}`}>{c.nome}</div>
                   <span className={`w-fit rounded-full px-2.5 py-0.5 text-xs font-semibold ${GIRO[c.giro].cor}`}>{GIRO[c.giro].rotulo}</span>
                   {c.mesDados && <span className="text-xs text-ink/50">Sem dado no mês escolhido: último dado de {mesCurto(c.mesDados)}</span>}
+                  {c.fonte === "tabela" && <span className="text-xs text-ink/50">Estoque e vendas da tabela importada</span>}
                   <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
-                    <dt className="text-ink/60">Estoque</dt><dd className="text-right font-semibold tabular-nums">{c.estoque !== null ? `${c.estoque} UHs` : NI}</dd>
+                    <dt className="text-ink/60">Total de unidades</dt><dd className="text-right font-semibold tabular-nums">{c.totalUnidades !== null ? `${c.totalUnidades} UHs` : NI}</dd>
+                    <dt className="text-ink/60">Estoque líquido</dt><dd className="text-right font-semibold tabular-nums">{c.estoque !== null ? `${c.estoque} UHs` : NI}</dd>
+                    <dt className="text-ink/60">Estoque bruto</dt><dd className="text-right font-semibold tabular-nums">{c.estoqueBruto !== null ? `${c.estoqueBruto} UHs` : NI}</dd>
                     <dt className="text-ink/60">Vendas no mês</dt><dd className="text-right font-semibold tabular-nums">{c.vendas !== null ? `${c.vendas} UHs` : NI}</dd>
-                    <dt className="text-ink/60">VSO</dt><dd className="text-right font-semibold tabular-nums">{pct(c.vso) ?? "—"}</dd>
+                    <dt className="text-ink/60">VSO líquido</dt><dd className="text-right font-semibold tabular-nums">{pct(c.vso) ?? "—"}</dd>
+                    <dt className="text-ink/60">VSO bruto</dt><dd className="text-right font-semibold tabular-nums">{pct(c.vsoBruto) ?? "—"}</dd>
                     <dt className="text-ink/60">Meses p/ zerar</dt><dd className="text-right font-semibold tabular-nums">{c.mesesZerar !== null ? `~${num(c.mesesZerar)}` : c.giro === "sem_vendas" ? "sem giro" : "—"}</dd>
                     {!c.proprio && (
                       <>

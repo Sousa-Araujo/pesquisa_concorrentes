@@ -9,6 +9,16 @@ Como versionar e publicar: [docs/versionamento.md](docs/versionamento.md).
 
 Mudanças já feitas que ainda não entraram em uma versão.
 
+## [1.7.0] - 2026-11-30
+
+### Adicionado
+- Cadastros de empreendimentos e de concorrentes: campo "Total de unidades" (UHs do projeto), também na lista dos cadastros (migração 0029).
+- Comparativo: total de unidades, VSO bruto = vendas do mês ÷ total de unidades do cadastro (vazio quando o total não foi cadastrado), ao lado do VSO líquido; estoque líquido (fim do mês) e estoque bruto (estoque + vendas do mês).
+
+### Alterado
+- Comparativo: o VSO de antes passa a se chamar VSO líquido (mesma conta: vendas ÷ (estoque + vendas)).
+- Dashboard: concorrente sem pesquisa no mês entra com a tabela importada do mês (marcada "Tabela") e, sem ela, com o dado do último mês anterior, marcado com o mês (antes ficava fora). O Comparativo também passa a marcar o que veio da tabela.
+
 ## [1.6.2] - 2026-11-27
 
 ### Alterado
@@ -152,7 +162,8 @@ usuários.
 - Quando o mês escolhido não tem dado, o comparativo mostra o último mês disponível.
 - Dados dos empreendimentos Sousa sincronizados com o BI do CV a cada 30 minutos.
 
-[Não publicado]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.6.2...HEAD
+[Não publicado]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.5.4...v1.6.0

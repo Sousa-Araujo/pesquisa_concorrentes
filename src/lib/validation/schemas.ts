@@ -42,6 +42,14 @@ const dataLancamento = z
   .nullish()
   .transform((v) => v || null);
 
+/** Total de unidades (UHs) do projeto: inteiro positivo, opcional; vazio vira null. */
+const totalUnidades = z
+  .number({ invalid_type_error: "Total de unidades inválido" })
+  .int("Total de unidades deve ser um número inteiro")
+  .positive("Total de unidades deve ser maior que zero")
+  .nullish()
+  .transform((v) => v ?? null);
+
 /** Link do Google Maps opcional; vazio vira null e só entram links do Google Maps. */
 const linkMaps = z
   .string()
@@ -58,6 +66,7 @@ export const novoConcorrenteSchema = z.object({
   nome: z.string().trim().min(1, "Nome do concorrente é obrigatório"),
   data_lancamento: dataLancamento,
   link_maps: linkMaps,
+  total_unidades: totalUnidades,
 });
 
 /**
@@ -71,6 +80,7 @@ export const concorrenteEdicaoSchema = z.object({
   ativo: z.boolean().default(true),
   data_lancamento: dataLancamento,
   link_maps: linkMaps,
+  total_unidades: totalUnidades,
 });
 
 /**
@@ -84,6 +94,7 @@ export const empreendimentoSchema = z.object({
   empreendimento: z.string().trim().min(1, "Nome é obrigatório"),
   ativo: z.boolean().default(true),
   data_lancamento: dataLancamento,
+  total_unidades: totalUnidades,
 });
 
 /** Edição de empreendimento: o ID não muda depois de criado (ver acima). */
@@ -92,6 +103,7 @@ export const empreendimentoEdicaoSchema = z.object({
   empreendimento: z.string().trim().min(1, "Nome é obrigatório"),
   ativo: z.boolean().default(true),
   data_lancamento: dataLancamento,
+  total_unidades: totalUnidades,
 });
 
 /**

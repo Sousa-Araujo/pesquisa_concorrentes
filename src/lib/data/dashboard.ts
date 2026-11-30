@@ -3,6 +3,10 @@
  * Combina os números do empreendimento próprio (DADOS_PROPRIOS_MENSAIS) com
  * as coletas dos concorrentes (COLETAS_MENSAIS) para a competência escolhida,
  * e delega os cálculos à camada de domínio.
+ *
+ * Concorrente sem pesquisa no mês: a coleta do mês pode ser a do agente ou a
+ * da tabela importada e aprovada (Tabelas e espelhos, marcada "Tabela"); sem
+ * nenhuma das duas, vale o último mês anterior com dado, marcado com o mês.
  */
 import { db } from "@/lib/db/pool";
 import { calcularDashboard, type ItemMercado, type ResultadoDashboard } from "@/lib/domain/dashboard";
@@ -19,11 +23,13 @@ export async function montarDashboard(
   nomeEmpreendimento: string | null;
   temDadosProprios: boolean;
   totalConcorrentesComColeta: number;
+  /** Concorrentes que usam o dado de um mês anterior (sem pesquisa no mês). */
+  concorrentesMesAnterior: number;
 }> {
   const pool = db();
 
-  const empRes = await pool.query<{ empreendimento: string }>(
-    `select empreendimento from empreendimentos where id_empreendimento = $1`,
+  const empRes = await pool.query<{ empreendimento: string; total_unidades: number | null }>(
+    `select empreendimento, total_unidades from empreendimentos where id_empreendimento = $1`,
     [params.idEmpreendimento],
   );
   const emp = empRes.rows[0] ?? null;
@@ -36,12 +42,18 @@ export async function montarDashboard(
   );
   const proprio = proprioRes.rows[0] ?? null;
 
-  // Concorrentes ativos com coleta na competência (equivalente a inner join).
-  const concRes = await pool.query<{ id_concorrente: number; concorrente: string; estoque: number; vendas: number }>(
-    `select c.id_concorrente, c.concorrente, cm.estoque, cm.vendas
+  // Concorrentes ativos com a coleta mais recente até a competência (a do mês,
+  // da pesquisa ou da tabela; sem ela, a do último mês anterior com dado).
+  const concRes = await pool.query<{
+    id_concorrente: number; concorrente: string; estoque: number; vendas: number;
+    total_unidades: number | null; origem: string; mes: string;
+  }>(
+    `select distinct on (c.id_concorrente) c.id_concorrente, c.concorrente, cm.estoque, cm.vendas,
+            c.total_unidades, cm.origem, to_char(cm.mes_ano, 'YYYY-MM-DD') as mes
        from concorrentes c
-       join coletas_mensais cm on cm.id_concorrente = c.id_concorrente and cm.mes_ano = $2
-      where c.id_empreendimento = $1 and c.ativo = true`,
+       join coletas_mensais cm on cm.id_concorrente = c.id_concorrente and cm.mes_ano <= $2
+      where c.id_empreendimento = $1 and c.ativo = true
+      order by c.id_concorrente, cm.mes_ano desc`,
     [params.idEmpreendimento, params.mesAno],
   );
 
@@ -53,6 +65,7 @@ export async function montarDashboard(
       proprio: true,
       estoque: proprio.estoque,
       vendas: proprio.vendas,
+      totalUnidades: emp?.total_unidades ?? null,
     });
   }
 
@@ -62,6 +75,9 @@ export async function montarDashboard(
       proprio: false,
       estoque: c.estoque,
       vendas: c.vendas,
+      totalUnidades: c.total_unidades,
+      fonte: c.origem === "tabela" ? "tabela" : null,
+      mesDados: c.mes !== params.mesAno ? c.mes : null,
     });
   }
 
@@ -71,6 +87,7 @@ export async function montarDashboard(
     nomeEmpreendimento: emp?.empreendimento ?? null,
     temDadosProprios: Boolean(proprio),
     totalConcorrentesComColeta: concRes.rows.length,
+    concorrentesMesAnterior: concRes.rows.filter((c) => c.mes !== params.mesAno).length,
   };
 }
 
@@ -91,6 +108,8 @@ export async function montarConsolidado(
   empreendimentosNoEscopo: number;
   empreendimentosComProprios: number;
   concorrentesComColeta: number;
+  /** Concorrentes que entraram com o dado de um mês anterior (sem pesquisa no mês). */
+  concorrentesMesAnterior: number;
 }> {
   const pool = db();
 
@@ -112,26 +131,41 @@ export async function montarConsolidado(
 
   const [propRes, concRes, escopoRes] = await Promise.all([
     // Lado Sousa: soma dos dados próprios da competência no escopo.
-    pool.query<{ estoque: string | null; vendas: string | null; emps: string }>(
+    pool.query<{ estoque: string | null; vendas: string | null; emps: string; total: string | null; vendas_com_total: string | null }>(
       `select coalesce(sum(dp.estoque), 0) as estoque,
               coalesce(sum(dp.vendas), 0)  as vendas,
-              count(*) as emps
+              count(*) as emps,
+              coalesce(sum(emp.total_unidades), 0) as total,
+              coalesce(sum(dp.vendas) filter (where emp.total_unidades is not null), 0) as vendas_com_total
          from dados_proprios_mensais dp
          join empreendimentos emp on emp.id_empreendimento = dp.id_empreendimento
          join cidades cid         on cid.id_cidade = emp.id_cidade
         where dp.mes_ano = $1 and emp.ativo = true ${escopoSql}`,
       [params.mesAno, ...escopoVals],
     ),
-    // Lado Concorrentes: soma das coletas da competência no escopo.
-    pool.query<{ estoque: string | null; vendas: string | null; concs: string }>(
-      `select coalesce(sum(cm.estoque), 0) as estoque,
-              coalesce(sum(cm.vendas), 0)  as vendas,
-              count(*) as concs
-         from coletas_mensais cm
-         join concorrentes c      on c.id_concorrente = cm.id_concorrente and c.ativo = true
+    // Lado Concorrentes: soma da coleta mais recente de cada concorrente até a
+    // competência (a do mês, da pesquisa ou da tabela; sem ela, a do último mês com dado).
+    pool.query<{
+      estoque: string | null; vendas: string | null; concs: string; anteriores: string;
+      total: string | null; vendas_com_total: string | null;
+    }>(
+      `with ult as (
+         select distinct on (cm.id_concorrente) cm.id_concorrente, cm.estoque, cm.vendas, cm.mes_ano
+           from coletas_mensais cm
+          where cm.mes_ano <= $1
+          order by cm.id_concorrente, cm.mes_ano desc
+       )
+       select coalesce(sum(u.estoque), 0) as estoque,
+              coalesce(sum(u.vendas), 0)  as vendas,
+              count(*) as concs,
+              count(*) filter (where u.mes_ano < $1) as anteriores,
+              coalesce(sum(c.total_unidades), 0) as total,
+              coalesce(sum(u.vendas) filter (where c.total_unidades is not null), 0) as vendas_com_total
+         from ult u
+         join concorrentes c      on c.id_concorrente = u.id_concorrente and c.ativo = true
          join empreendimentos emp on emp.id_empreendimento = c.id_empreendimento
          join cidades cid         on cid.id_cidade = emp.id_cidade
-        where cm.mes_ano = $1 and emp.ativo = true ${escopoSql}`,
+        where emp.ativo = true ${escopoSql}`,
       [params.mesAno, ...escopoVals],
     ),
     // Denominador de cobertura: empreendimentos ativos no escopo (sem competência).
@@ -152,6 +186,10 @@ export async function montarConsolidado(
     sousaVendas: Number(p?.vendas ?? 0),
     concEstoque: Number(c?.estoque ?? 0),
     concVendas: Number(c?.vendas ?? 0),
+    sousaTotalUnidades: Number(p?.total ?? 0),
+    sousaVendasComTotal: Number(p?.vendas_com_total ?? 0),
+    concTotalUnidades: Number(c?.total ?? 0),
+    concVendasComTotal: Number(c?.vendas_com_total ?? 0),
   });
 
   return {
@@ -159,5 +197,6 @@ export async function montarConsolidado(
     empreendimentosNoEscopo: Number(escopoRes.rows[0]?.total ?? 0),
     empreendimentosComProprios: Number(p?.emps ?? 0),
     concorrentesComColeta: Number(c?.concs ?? 0),
+    concorrentesMesAnterior: Number(c?.anteriores ?? 0),
   };
 }

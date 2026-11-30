@@ -90,13 +90,14 @@ export default function GestaoConcorrentes({
               <th className="px-4 py-3 font-medium">Cidade</th>
               <th className="px-4 py-3 font-medium">Regional</th>
               <th className="px-4 py-3 font-medium">Lançamento</th>
+              <th className="px-4 py-3 text-right font-medium">Unidades</th>
               <th className="px-4 py-3 font-medium">Status</th>
               <th className="px-4 py-3 text-right font-medium">Ações</th>
             </tr>
           </thead>
           <tbody>
             {itens.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-8 text-center text-ink/50">
+              <tr><td colSpan={9} className="px-4 py-8 text-center text-ink/50">
                 Nenhum concorrente encontrado.
               </td></tr>
             )}
@@ -108,6 +109,7 @@ export default function GestaoConcorrentes({
                 <td className="px-4 py-3">{c.cidade}</td>
                 <td className="px-4 py-3">{c.regional}</td>
                 <td className="px-4 py-3 tabular-nums text-ink/70">{c.data_lancamento ? `${c.data_lancamento.slice(8, 10)}/${c.data_lancamento.slice(5, 7)}/${c.data_lancamento.slice(0, 4)}` : "—"}</td>
+                <td className="px-4 py-3 text-right tabular-nums text-ink/70">{c.total_unidades ?? "—"}</td>
                 <td className="px-4 py-3">
                   <span className={`rounded px-2 py-0.5 text-xs ${
                     c.ativo ? "bg-[var(--good-tint)] text-[var(--good-ink)]" : "bg-black/10 text-ink/50"
@@ -157,6 +159,7 @@ function FormConcorrente({
   const [ativo, setAtivo] = useState(concorrente?.ativo ?? true);
   const [lancamento, setLancamento] = useState(concorrente?.data_lancamento ?? "");
   const [linkMaps, setLinkMaps] = useState(concorrente?.link_maps ?? "");
+  const [unidades, setUnidades] = useState(concorrente?.total_unidades ? String(concorrente.total_unidades) : "");
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
@@ -189,8 +192,8 @@ function FormConcorrente({
 
     setSalvando(true);
     const r = editandoExistente
-      ? await editarConcorrente(concorrente!.id_concorrente, { concorrente: nome, ativo, data_lancamento: lancamento || null, link_maps: linkMaps || null })
-      : await criarConcorrenteGestor({ id_empreendimento: Number(idEmp), nome, data_lancamento: lancamento || null, link_maps: linkMaps || null });
+      ? await editarConcorrente(concorrente!.id_concorrente, { concorrente: nome, ativo, data_lancamento: lancamento || null, link_maps: linkMaps || null, total_unidades: unidades ? Number(unidades) : null })
+      : await criarConcorrenteGestor({ id_empreendimento: Number(idEmp), nome, data_lancamento: lancamento || null, link_maps: linkMaps || null, total_unidades: unidades ? Number(unidades) : null });
     setSalvando(false);
     if (r.ok) onSalvo();
     else setErro(r.erro);
@@ -249,6 +252,12 @@ function FormConcorrente({
           <label className="rotulo" htmlFor="conc-lancamento">Data de lançamento</label>
           <CampoData tipo="data" id="conc-lancamento" className="campo !text-base !py-2" value={lancamento} onChange={setLancamento} />
           <p className="mt-1 text-xs text-ink/40">Opcional.</p>
+        </div>
+        <div>
+          <label className="rotulo" htmlFor="conc-unidades">Total de unidades</label>
+          <input id="conc-unidades" className="campo !text-base !py-2" inputMode="numeric" pattern="[0-9]*" placeholder="Ex.: 300"
+            value={unidades} onChange={(e) => setUnidades(e.target.value.replace(/\D/g, ""))} />
+          <p className="mt-1 text-xs text-ink/40">Opcional. Total de UHs do projeto; é a base do VSO bruto (vendas do mês ÷ total de unidades).</p>
         </div>
         <div>
           <label className="rotulo" htmlFor="conc-maps">Link do Google Maps</label>

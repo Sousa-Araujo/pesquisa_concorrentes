@@ -5,7 +5,9 @@
  *   - Oferta / Estoque total  (seção 29)
  *   - Vendas totais           (seção 30)
  *   - Representatividade       (seção 31)
- *   - VSO individual           (seção 32)
+ *   - VSO individual           (seção 32) = VSO líquido
+ *   - VSO bruto                = vendas do mês ÷ total de unidades do cadastro
+ *   - Estoque líquido / bruto  = estoque no fim do mês / estoque + vendas do mês
  *   - Ranking de VSO           (seção 33)
  *
  * Métricas EXPLICITAMENTE NÃO implementadas (seção 34 + planilha):
@@ -22,14 +24,24 @@ export interface ItemMercado {
   proprio: boolean;
   estoque: number;
   vendas: number;
+  /** Total de unidades (UHs) do projeto, do cadastro; null quando não informado. */
+  totalUnidades?: number | null;
+  /** De onde veio o dado: "tabela" quando é a tabela importada (Tabelas e espelhos). */
+  fonte?: "tabela" | null;
+  /** Mês (YYYY-MM-01) do dado quando não é o mês escolhido (mês sem pesquisa). */
+  mesDados?: string | null;
 }
 
 export interface ItemCalculado extends ItemMercado {
+  /** Estoque bruto = estoque no fim do mês + vendas do mês (o que estava à venda no mês). */
+  estoqueBruto: number;
+  /** VSO bruto = vendas do mês ÷ total de unidades (fração 0..1); null sem total de unidades. */
+  vsoBruto: number | null;
   /** estoque_item / estoque_total (fração 0..1). */
   representatividade: number;
-  /** vendas_item / estoque_item (fração 0..1); 0 quando estoque = 0. */
+  /** VSO líquido: vendas ÷ (estoque + vendas) (fração 0..1); 0 sem estoque nem vendas. */
   vso: number;
-  /** posição no ranking de VSO (1 = melhor). */
+  /** posição no ranking de VSO líquido (1 = melhor). */
   rankingVso: number;
 }
 
@@ -70,6 +82,20 @@ export function calcularVso(vendas: number, estoque: number): number {
 }
 
 /**
+ * VSO bruto — regra da Diretoria (2026-11-30): vendas do mês ÷ total de
+ * unidades do projeto (cadastro). Fração 0..1; null sem total de unidades.
+ */
+export function calcularVsoBruto(vendas: number, totalUnidades: number | null | undefined): number | null {
+  if (!totalUnidades || totalUnidades <= 0) return null;
+  return vendas / totalUnidades;
+}
+
+/** Estoque bruto: estoque no fim do mês + vendas do mês (o que estava à venda no mês). */
+export function calcularEstoqueBruto(estoque: number, vendas: number): number {
+  return estoque + vendas;
+}
+
+/**
  * Monta o resultado completo do dashboard para um empreendimento numa
  * competência: representatividade, VSO e ranking de VSO por item.
  *
@@ -85,6 +111,8 @@ export function calcularDashboard(itens: ItemMercado[]): ResultadoDashboard {
     ...i,
     representatividade: calcularRepresentatividade(i.estoque, ofertaTotal),
     vso: calcularVso(i.vendas, i.estoque),
+    estoqueBruto: calcularEstoqueBruto(i.estoque, i.vendas),
+    vsoBruto: calcularVsoBruto(i.vendas, i.totalUnidades),
   }));
 
   // Ordena por VSO desc para atribuir ranking; empate = mesma posição.

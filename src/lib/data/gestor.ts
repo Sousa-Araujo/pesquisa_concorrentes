@@ -176,6 +176,8 @@ export interface LinhaEmpreendimento {
   regional: string;
   /** AAAA-MM-DD */
   data_lancamento: string | null;
+  /** Total de unidades (UHs) do projeto. */
+  total_unidades: number | null;
 }
 
 export interface FiltroCadastro {
@@ -198,7 +200,7 @@ export async function listarEmpreendimentosAdmin(f: FiltroCadastro = {}): Promis
 
   const { rows } = await db().query<LinhaEmpreendimento>(
     `select emp.id_empreendimento, emp.id_cidade, emp.empreendimento, emp.ativo,
-            cid.cidade, cid.regional, to_char(emp.data_lancamento, 'YYYY-MM-DD') as data_lancamento
+            cid.cidade, cid.regional, to_char(emp.data_lancamento, 'YYYY-MM-DD') as data_lancamento, emp.total_unidades
        from empreendimentos emp
        join cidades cid on cid.id_cidade = emp.id_cidade
        ${where.length ? `where ${where.join(" and ")}` : ""}
@@ -220,6 +222,8 @@ export interface LinhaConcorrente {
   data_lancamento: string | null;
   /** Link do Google Maps com a localização. */
   link_maps: string | null;
+  /** Total de unidades (UHs) do projeto. */
+  total_unidades: number | null;
 }
 
 /**
@@ -241,7 +245,7 @@ export async function listarConcorrentesAdmin(
 
   const { rows } = await db().query<LinhaConcorrente>(
     `select c.id_concorrente, c.id_empreendimento, c.concorrente, c.ativo,
-            emp.empreendimento, cid.cidade, cid.regional, to_char(c.data_lancamento, 'YYYY-MM-DD') as data_lancamento, c.link_maps
+            emp.empreendimento, cid.cidade, cid.regional, to_char(c.data_lancamento, 'YYYY-MM-DD') as data_lancamento, c.link_maps, c.total_unidades
        from concorrentes c
        join empreendimentos emp on emp.id_empreendimento = c.id_empreendimento
        join cidades cid         on cid.id_cidade = emp.id_cidade

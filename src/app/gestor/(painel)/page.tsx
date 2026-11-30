@@ -1,7 +1,7 @@
 import { exigirPagina } from "@/lib/auth/acesso";
 import { sincronizarSeAntigo } from "@/lib/data/sousaCV";
 import Link from "next/link";
-import { competenciaVigente, formatarCompetenciaLonga } from "@/lib/domain/competencia";
+import { competenciaVigente, formatarCompetenciaCurta, formatarCompetenciaLonga } from "@/lib/domain/competencia";
 import { formatarPercentual } from "@/lib/domain/dashboard";
 import { montarDashboard, montarConsolidado } from "@/lib/data/dashboard";
 import {
@@ -147,7 +147,10 @@ export default async function DashboardPage({
               </div>
 
               <p className="text-xs text-ink/50">
-                Amostra: {consolidado.concorrentesComColeta} coleta(s) de concorrentes ·{" "}
+                Amostra: {consolidado.concorrentesComColeta} coleta(s) de concorrentes
+                {consolidado.concorrentesMesAnterior > 0 && (
+                  <> ({consolidado.concorrentesMesAnterior} sem pesquisa no mês, com o dado do último mês anterior)</>
+                )} ·{" "}
                 {consolidado.empreendimentosComProprios} de {consolidado.empreendimentosNoEscopo}{" "}
                 empreendimento(s) com dados próprios nesta competência.
                 {consolidado.sousa.estoque === 0 && (
@@ -229,6 +232,8 @@ export default async function DashboardPage({
                               próprio
                             </span>
                           )}
+                          {i.fonte === "tabela" && <Tag>Tabela</Tag>}
+                          {i.mesDados && <Tag>Dado de {formatarCompetenciaCurta(i.mesDados)}</Tag>}
                         </th>
                         <td className="px-4 py-3 text-right tabular-nums">{i.estoque}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{formatarPercentual(i.representatividade)}</td>
@@ -245,10 +250,20 @@ export default async function DashboardPage({
               </table>
             </div>
           )}
+          {dados.itens.length > 0 && (
+            <p className="text-xs text-ink/50">
+              Concorrente sem pesquisa no mês: vale a tabela importada (marcada &quot;Tabela&quot;); sem ela,
+              o dado do último mês anterior, com o mês indicado.
+            </p>
+          )}
         </>
       )}
     </div>
   );
+}
+
+function Tag({ children }: { children: React.ReactNode }) {
+  return <span className="ml-2 whitespace-nowrap rounded bg-black/[.06] px-2 py-0.5 text-xs font-normal text-ink/60">{children}</span>;
 }
 
 function Kpi({ titulo, valor, pequeno }: { titulo: string; valor: string; pequeno?: boolean }) {
