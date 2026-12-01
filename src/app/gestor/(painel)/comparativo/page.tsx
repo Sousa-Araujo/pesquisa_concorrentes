@@ -130,6 +130,12 @@ export default async function ComparativoPage({
                         style={c.proprio ? { background: FUNDO_SOUSA_TOPO } : undefined}>
                         <span className={`block font-bold ${c.proprio ? "text-[var(--brand-text)]" : "text-ink"}`}>{c.nome}</span>
                         <span className="block text-xs font-normal text-ink/50">{c.proprio ? "Nosso produto" : c.construtora ?? " "}</span>
+                        {c.mesVisita && (
+                          <span className="mt-1 inline-block rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold text-ink/70"
+                            title="Sem visita do Cliente Oculto no mês escolhido: preço, fluxo, área, entrega e atendimento são da última visita">
+                            Visita de {mesCurto(c.mesVisita)}
+                          </span>
+                        )}
                       </th>
                     ))}
                   </tr>
@@ -167,8 +173,9 @@ export default async function ComparativoPage({
               </table>
             </div>
             <p className="text-xs text-ink/50">
-              Preço, entrada, fluxo, área e entrega: visita do Cliente Oculto concluída na competência (a mais recente do mês); sem visita no mês, n/i.
-              Estoque e VSO: dados próprios (CV) e coletas da Pesquisa no mês; sem pesquisa, a tabela importada (indicada abaixo do valor) e, sem ela, o último mês disponível, também indicado.
+              Preço, entrada, fluxo, área e entrega: visita do Cliente Oculto concluída na competência (a mais recente do mês); sem visita no mês,
+              a última visita dos 3 meses anteriores (com o mês indicado no topo da coluna); sem ela, n/i.
+              Estoque e VSO: dados próprios (CV) e coletas da Pesquisa no mês; sem pesquisa, a tabela importada (indicada abaixo do valor) e, sem ela, o último dado dos 3 meses anteriores, também indicado.
               VSO líquido = vendas ÷ (estoque + vendas); VSO bruto = vendas ÷ total de unidades do cadastro; estoque bruto = estoque + vendas. n/i = não informado.
             </p>
             {cols[0]?.comite && (
@@ -220,7 +227,7 @@ export default async function ComparativoPage({
               <p className="text-xs text-ink/50">Contexto secundário. Nota geral calibrada pelo Coordenador de Market Share.</p>
             </div>
             {comAtendimento.length === 0 ? (
-              <p className="card text-sm text-ink/60">Nenhuma visita de cliente oculto concluída na competência para os concorrentes deste empreendimento.</p>
+              <p className="card text-sm text-ink/60">Nenhuma visita de cliente oculto concluída na competência nem nos 3 meses anteriores para os concorrentes deste empreendimento.</p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {comAtendimento.map((c) => {

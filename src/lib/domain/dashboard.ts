@@ -85,6 +85,12 @@ export function calcularVso(vendas: number, estoque: number): number {
  * VSO bruto — regra da Diretoria (2026-11-30): vendas do mês ÷ total de
  * unidades do projeto (cadastro). Fração 0..1; null sem total de unidades.
  */
+/**
+ * Sem dado no mês, vale o último dado de até este número de meses antes da
+ * competência (~90 dias; em dezembro, ainda vale o de setembro).
+ */
+export const MESES_RETROATIVOS = 3;
+
 export function calcularVsoBruto(vendas: number, totalUnidades: number | null | undefined): number | null {
   if (!totalUnidades || totalUnidades <= 0) return null;
   return vendas / totalUnidades;

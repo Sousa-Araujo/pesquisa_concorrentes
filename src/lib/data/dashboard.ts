@@ -6,10 +6,10 @@
  *
  * Concorrente sem pesquisa no mês: a coleta do mês pode ser a do agente ou a
  * da tabela importada e aprovada (Tabelas e espelhos, marcada "Tabela"); sem
- * nenhuma das duas, vale o último mês anterior com dado, marcado com o mês.
+ * nenhuma das duas, vale o último mês anterior com dado (até 3 meses antes), marcado com o mês.
  */
 import { db } from "@/lib/db/pool";
-import { calcularDashboard, type ItemMercado, type ResultadoDashboard } from "@/lib/domain/dashboard";
+import { calcularDashboard, MESES_RETROATIVOS, type ItemMercado, type ResultadoDashboard } from "@/lib/domain/dashboard";
 import { calcularConsolidado, type ResultadoConsolidado } from "@/lib/domain/consolidado";
 
 export interface DashboardParams {
@@ -43,7 +43,7 @@ export async function montarDashboard(
   const proprio = proprioRes.rows[0] ?? null;
 
   // Concorrentes ativos com a coleta mais recente até a competência (a do mês,
-  // da pesquisa ou da tabela; sem ela, a do último mês anterior com dado).
+  // da pesquisa ou da tabela; sem ela, a do último mês anterior com dado, até 3 meses antes).
   const concRes = await pool.query<{
     id_concorrente: number; concorrente: string; estoque: number; vendas: number;
     total_unidades: number | null; origem: string; mes: string;
@@ -52,6 +52,7 @@ export async function montarDashboard(
             c.total_unidades, cm.origem, to_char(cm.mes_ano, 'YYYY-MM-DD') as mes
        from concorrentes c
        join coletas_mensais cm on cm.id_concorrente = c.id_concorrente and cm.mes_ano <= $2
+        and cm.mes_ano >= ($2::date - interval '${MESES_RETROATIVOS} months')
       where c.id_empreendimento = $1 and c.ativo = true
       order by c.id_concorrente, cm.mes_ano desc`,
     [params.idEmpreendimento, params.mesAno],
@@ -144,7 +145,7 @@ export async function montarConsolidado(
       [params.mesAno, ...escopoVals],
     ),
     // Lado Concorrentes: soma da coleta mais recente de cada concorrente até a
-    // competência (a do mês, da pesquisa ou da tabela; sem ela, a do último mês com dado).
+    // competência (a do mês, da pesquisa ou da tabela; sem ela, a do último mês com dado, até 3 meses antes).
     pool.query<{
       estoque: string | null; vendas: string | null; concs: string; anteriores: string;
       total: string | null; vendas_com_total: string | null;
@@ -152,7 +153,7 @@ export async function montarConsolidado(
       `with ult as (
          select distinct on (cm.id_concorrente) cm.id_concorrente, cm.estoque, cm.vendas, cm.mes_ano
            from coletas_mensais cm
-          where cm.mes_ano <= $1
+          where cm.mes_ano <= $1 and cm.mes_ano >= ($1::date - interval '${MESES_RETROATIVOS} months')
           order by cm.id_concorrente, cm.mes_ano desc
        )
        select coalesce(sum(u.estoque), 0) as estoque,

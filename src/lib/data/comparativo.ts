@@ -2,10 +2,12 @@
  * Dados do Comparativo Sousa x concorrentes (dashboard da Diretoria), para
  * um empreendimento Sousa e uma competência:
  *  - preço, entrada, fluxo, área e entrega: da visita do Cliente Oculto
- *    concluída mais recente DENTRO da competência (sem visita no mês, n/i);
+ *    concluída mais recente na competência; sem visita no mês, a mais recente
+ *    dos MESES_RETROATIVOS meses anteriores, marcada com o mês (senão, n/i);
  *  - estoque e vendas: dados próprios (vindos do BI do CV ou digitados) e
  *    coletas da Pesquisa no mês (do agente ou da tabela importada, marcada
- *    "Tabela"); sem dado no mês, o último mês anterior com dado, marcado;
+ *    "Tabela"); sem dado no mês, o último mês anterior com dado (até
+ *    MESES_RETROATIVOS meses antes), marcado;
  *  - VSO líquido = vendas ÷ (estoque + vendas); VSO bruto = vendas ÷ total
  *    de unidades do cadastro; estoque bruto = estoque + vendas;
  *  - Sousa com dados do CV: ticket de tabela do estoque e ticket com desconto
@@ -19,7 +21,7 @@
 import { db } from "@/lib/db/pool";
 import { condicaoDoComite } from "@/lib/data/comite";
 import { aplicarComite, type CondicaoComite } from "@/lib/domain/comite";
-import { calcularEstoqueBruto, calcularVsoBruto } from "@/lib/domain/dashboard";
+import { calcularEstoqueBruto, calcularVsoBruto, MESES_RETROATIVOS } from "@/lib/domain/dashboard";
 import {
   calcularGiro, calcularPreco, lerEntrega, lerParcelas, mesesAteEntrega, nomeComparavel, resumoAtendimento,
   rotuloEntrega, type Giro, type Preco,
@@ -30,6 +32,8 @@ export interface ColunaComparativo {
   construtora: string | null;
   proprio: boolean;
   visita: { id: string; data: string | null } | null;
+  /** Mês (YYYY-MM-01) da visita, quando é de um mês anterior ao escolhido. */
+  mesVisita: string | null;
   preco: Preco;
   parcelasPre: number | null;
   parcelasPos: number | null;
@@ -67,6 +71,9 @@ export interface Comparativo {
 
 const GRAVIDADE = { critica: 4, alta: 3, moderada: 2, baixa: 1 } as Record<string, number>;
 
+/** Início da janela de dados retroativos ($n = competência). */
+const desde = (n: number) => `($${n}::date - interval '${MESES_RETROATIVOS} months')`;
+
 export async function montarComparativo(idEmpreendimento: number, mesAno: string): Promise<Comparativo | null> {
   const pool = db();
   const { rows: [emp] } = await pool.query<{ empreendimento: string; total_unidades: number | null }>(
@@ -78,27 +85,29 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
     pool.query<{ id_concorrente: number; concorrente: string; link_maps: string | null; total_unidades: number | null }>(
       `select id_concorrente, concorrente, link_maps, total_unidades from concorrentes
         where id_empreendimento = $1 and ativo order by concorrente`, [idEmpreendimento]),
-    // Sem dado no mês escolhido, usa o último mês anterior com dado (e mostra qual).
+    // Sem dado no mês escolhido, usa o último mês anterior com dado (até 3 meses antes) e mostra qual.
     pool.query<{ estoque: number; vendas: number; ticket_tabela_centavos: string | null; ticket_desconto_centavos: string | null; mes: string }>(
       `select estoque, vendas, ticket_tabela_centavos, ticket_desconto_centavos, to_char(mes_ano, 'YYYY-MM-DD') as mes
-         from dados_proprios_mensais where id_empreendimento = $1 and mes_ano <= $2
+         from dados_proprios_mensais where id_empreendimento = $1 and mes_ano <= $2 and mes_ano >= ${desde(2)}
         order by mes_ano desc limit 1`,
       [idEmpreendimento, mesAno]),
     pool.query<{ id_concorrente: number; estoque: number; vendas: number; mes: string; origem: string }>(
       `select distinct on (cm.id_concorrente) cm.id_concorrente, cm.estoque, cm.vendas, to_char(cm.mes_ano, 'YYYY-MM-DD') as mes, cm.origem
          from coletas_mensais cm
          join concorrentes c on c.id_concorrente = cm.id_concorrente
-        where c.id_empreendimento = $1 and cm.mes_ano <= $2
+        where c.id_empreendimento = $1 and cm.mes_ano <= $2 and cm.mes_ano >= ${desde(2)}
         order by cm.id_concorrente, cm.mes_ano desc`, [idEmpreendimento, mesAno]),
-    // Visitas concluídas na competência (data da visita; sem ela, a da conclusão), a mais recente primeiro.
+    // Visitas concluídas na competência ou nos 3 meses anteriores (data da visita; sem ela, a da
+    // conclusão), a mais recente primeiro: sem visita no mês, vale a última da janela.
     pool.query(
       `select id, tipo_empreendimento, id_empreendimento, id_concorrente, empreendimento_texto, construtora_texto,
               to_char(data_visita, 'YYYY-MM-DD') as data_visita, valor_unidade_centavos, valor_ato_centavos,
               desconto_tipo, desconto_valor_centavos, desconto_percentual, area_unidade_m2,
-              qtd_pre_chaves, qtd_pos_chaves, previsao_entrega
+              qtd_pre_chaves, qtd_pos_chaves, previsao_entrega,
+              to_char(date_trunc('month', coalesce(data_visita, (concluida_em at time zone 'America/Sao_Paulo')::date)), 'YYYY-MM-DD') as mes_visita
          from co_avaliacoes
         where status = 'Concluída' and not excluida and not coalesce(somente_previa, false)
-          and coalesce(data_visita, (concluida_em at time zone 'America/Sao_Paulo')::date) >= $1::date
+          and coalesce(data_visita, (concluida_em at time zone 'America/Sao_Paulo')::date) >= ${desde(1)}
           and coalesce(data_visita, (concluida_em at time zone 'America/Sao_Paulo')::date) < ($1::date + interval '1 month')
         order by data_visita desc nulls last, concluida_em desc`, [mesAno]),
     condicaoDoComite(idEmpreendimento, mesAno),
@@ -168,6 +177,7 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
       construtora: (v?.construtora_texto as string | null) ?? null,
       proprio,
       visita: v ? { id: String(v.id), data: (v.data_visita as string | null) ?? null } : null,
+      mesVisita: v && v.mes_visita && v.mes_visita !== mesAno ? String(v.mes_visita) : null,
       preco,
       parcelasPre: ind.parcelasPre,
       parcelasPos: ind.parcelasPos,

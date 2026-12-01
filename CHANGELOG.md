@@ -9,6 +9,12 @@ Como versionar e publicar: [docs/versionamento.md](docs/versionamento.md).
 
 Mudanças já feitas que ainda não entraram em uma versão.
 
+## [1.7.1] - 2026-12-01
+
+### Alterado
+- Comparativo: sem visita do Cliente Oculto no mês, preço, entrada, fluxo, área, entrega e atendimento vêm da última visita dos 3 meses anteriores (em dezembro, ainda vale a de setembro), com a tag "Visita de mmm/aa" no topo da coluna. Antes ficava n/i.
+- Comparativo e Dashboard: o dado de estoque e vendas de mês anterior passa a valer por no máximo 3 meses (~90 dias); mais antigo que isso, fica sem dado.
+
 ## [1.7.0] - 2026-11-30
 
 ### Adicionado
@@ -162,7 +168,8 @@ usuários.
 - Quando o mês escolhido não tem dado, o comparativo mostra o último mês disponível.
 - Dados dos empreendimentos Sousa sincronizados com o BI do CV a cada 30 minutos.
 
-[Não publicado]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.7.0...HEAD
+[Não publicado]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.6.0...v1.6.1

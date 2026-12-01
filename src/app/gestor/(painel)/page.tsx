@@ -149,7 +149,7 @@ export default async function DashboardPage({
               <p className="text-xs text-ink/50">
                 Amostra: {consolidado.concorrentesComColeta} coleta(s) de concorrentes
                 {consolidado.concorrentesMesAnterior > 0 && (
-                  <> ({consolidado.concorrentesMesAnterior} sem pesquisa no mês, com o dado do último mês anterior)</>
+                  <> ({consolidado.concorrentesMesAnterior} sem pesquisa no mês, com o último dado dos 3 meses anteriores)</>
                 )} ·{" "}
                 {consolidado.empreendimentosComProprios} de {consolidado.empreendimentosNoEscopo}{" "}
                 empreendimento(s) com dados próprios nesta competência.
@@ -253,7 +253,7 @@ export default async function DashboardPage({
           {dados.itens.length > 0 && (
             <p className="text-xs text-ink/50">
               Concorrente sem pesquisa no mês: vale a tabela importada (marcada &quot;Tabela&quot;); sem ela,
-              o dado do último mês anterior, com o mês indicado.
+              o último dado dos 3 meses anteriores, com o mês indicado.
             </p>
           )}
         </>
