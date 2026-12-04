@@ -24,7 +24,7 @@ export default function ListaComites({ comites }: { comites: Comite[] }) {
     const ok = await confirmar({
       titulo: `Excluir o comitê de ${dataBR(c.vigenciaInicio)} a ${dataBR(c.vigenciaFim)}?`,
       mensagem: c.status === "aprovado"
-        ? "Ele já foi aprovado: o Quadro Comparativo volta a usar os dados da visita do Cliente Oculto. O PDF enviado também é apagado."
+        ? "Ele já foi aprovado: a coluna da Sousa no Quadro Comparativo fica sem desconto, parcelas, prazo e entrega desta vigência. O PDF enviado também é apagado."
         : "O PDF enviado também é apagado.",
       textoConfirmar: "Excluir",
       perigo: true,

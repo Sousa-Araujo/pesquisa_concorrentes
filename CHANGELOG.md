@@ -9,6 +9,16 @@ Como versionar e publicar: [docs/versionamento.md](docs/versionamento.md).
 
 Mudanças já feitas que ainda não entraram em uma versão.
 
+## [1.8.0] - 2026-12-04
+
+### Adicionado
+- Comitê de vendas: uma linha do PDF pode valer para mais de um empreendimento ("+ Aplicar também a…"), por exemplo o Ravenna I com as condições do Ravenna II. Na aprovação, a mesma condição é gravada para todos.
+
+### Alterado
+- Comparativo: a coluna da Sousa usa só os dados do sistema (preços do CV e condições do Comitê de vendas), nunca a visita do Cliente Oculto.
+- Comparativo: estoque e vendas mostram o último mês coletado, sem limite de meses (com o mês indicado).
+- Comparativo: o atendimento mostra a última pesquisa do Cliente Oculto feita, sem limite de meses, da Sousa e de cada concorrente, com a tag "Pesquisa de mmm/aa" quando é de mês anterior.
+
 ## [1.7.1] - 2026-12-01
 
 ### Alterado
@@ -168,7 +178,8 @@ usuários.
 - Quando o mês escolhido não tem dado, o comparativo mostra o último mês disponível.
 - Dados dos empreendimentos Sousa sincronizados com o BI do CV a cada 30 minutos.
 
-[Não publicado]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.7.1...HEAD
+[Não publicado]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.6.1...v1.6.2

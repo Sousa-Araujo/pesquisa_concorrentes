@@ -34,6 +34,11 @@ export interface LinhaComite {
   descontoAvistaObs: string;
   /** Empreendimento do cadastro a que a linha se refere (null = ainda sem ligação). */
   idEmpreendimento: number | null;
+  /**
+   * Outros empreendimentos do cadastro que usam as mesmas condições desta linha
+   * (ex.: o PDF traz só o Ravenna II e o Ravenna I segue as mesmas regras).
+   */
+  outrosEmpreendimentos?: number[];
   /** Produto que não entra no sistema (ex.: fora do cadastro): não é gravado na aprovação. */
   ignorar: boolean;
 }
@@ -126,6 +131,9 @@ export function sanearLinhas(brutas: unknown): LinhaComite[] {
       descontoFinanciado: pct(r.descontoFinanciado), descontoFinanciadoObs: texto(r.descontoFinanciadoObs, 255),
       descontoAvista: pct(r.descontoAvista), descontoAvistaObs: texto(r.descontoAvistaObs, 255),
       idEmpreendimento: Number.isInteger(id) && id > 0 ? id : null,
+      outrosEmpreendimentos: Array.isArray(r.outrosEmpreendimentos)
+        ? [...new Set(r.outrosEmpreendimentos.map(Number).filter((n) => Number.isInteger(n) && n > 0 && n !== id))].slice(0, 20)
+        : [],
       ignorar: r.ignorar === true,
     }];
   });
@@ -197,7 +205,10 @@ export function ligarLinhas(
   linhas: readonly LinhaComite[], cadastro: readonly EmpreendimentoCadastro[], apelidos: ReadonlyMap<string, number>,
 ): LinhaComite[] {
   const exatos = linhas.map((l) => l.idEmpreendimento ?? ligarEmpreendimento(l.produto, cadastro, apelidos));
-  const usados = new Set(exatos.filter((id): id is number => id !== null));
+  const usados = new Set([
+    ...exatos.filter((id): id is number => id !== null),
+    ...linhas.flatMap((l) => l.outrosEmpreendimentos ?? []),
+  ]);
   const aprox = linhas.map((l, i) => (exatos[i] !== null ? null : ligarAproximado(l.produto, cadastro)));
   const pedidos = new Map<number, number>();
   for (const id of aprox) if (id !== null) pedidos.set(id, (pedidos.get(id) ?? 0) + 1);
@@ -231,14 +242,22 @@ export function problemasDaLinha(l: LinhaComite): string[] {
   return p;
 }
 
+/** Todos os empreendimentos que recebem as condições da linha: o principal e os outros. */
+export function empreendimentosDaLinha(l: LinhaComite): number[] {
+  if (!l.idEmpreendimento) return [];
+  return [...new Set([l.idEmpreendimento, ...(l.outrosEmpreendimentos ?? [])])];
+}
+
 /** Empreendimentos escolhidos em mais de uma linha (cada um só pode ter uma condição por comitê). */
 export function empreendimentosRepetidos(linhas: readonly LinhaComite[]): number[] {
   const vistos = new Set<number>();
   const repetidos = new Set<number>();
   for (const l of linhas) {
-    if (l.ignorar || !l.idEmpreendimento) continue;
-    if (vistos.has(l.idEmpreendimento)) repetidos.add(l.idEmpreendimento);
-    vistos.add(l.idEmpreendimento);
+    if (l.ignorar) continue;
+    for (const id of empreendimentosDaLinha(l)) {
+      if (vistos.has(id)) repetidos.add(id);
+      vistos.add(id);
+    }
   }
   return [...repetidos];
 }

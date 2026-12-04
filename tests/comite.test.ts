@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { temPermissao } from "../src/lib/auth/perfis";
 import {
-  aplicarComite, chaveEmpreendimento, empreendimentosRepetidos, entregaComoData, lerPercentualOuTexto, ligarEmpreendimento,
+  aplicarComite, chaveEmpreendimento, empreendimentosDaLinha, empreendimentosRepetidos, entregaComoData, lerPercentualOuTexto, ligarEmpreendimento,
   ligarLinhas, linhaVazia, normalizarLinhasIA, prazoAteEntrega, problemasDaLinha, sanearLinhas, type CondicaoComite,
 } from "../src/lib/domain/comite";
 
@@ -161,6 +161,14 @@ describe("conferência", () => {
   it("detecta o mesmo empreendimento em duas linhas (menos as ignoradas)", () => {
     expect(empreendimentosRepetidos([ok, { ...ok }])).toEqual([2]);
     expect(empreendimentosRepetidos([ok, { ...ok, ignorar: true }])).toEqual([]);
+  });
+  it("uma linha pode valer para mais de um empreendimento (ex.: Ravenna I com as condições do Ravenna II)", () => {
+    const multi = { ...ok, idEmpreendimento: 2, outrosEmpreendimentos: [7, 2, 7] };
+    expect(empreendimentosDaLinha(multi)).toEqual([2, 7]);
+    expect(empreendimentosDaLinha({ ...multi, idEmpreendimento: null })).toEqual([]);
+    expect(empreendimentosRepetidos([multi, { ...ok, idEmpreendimento: 9 }])).toEqual([]);
+    expect(empreendimentosRepetidos([multi, { ...ok, idEmpreendimento: 7 }])).toEqual([7]);
+    expect(sanearLinhas([{ produto: "Ravenna", idEmpreendimento: 2, outrosEmpreendimentos: ["7", 2, "x", 7] }])[0].outrosEmpreendimentos).toEqual([7]);
   });
 });
 

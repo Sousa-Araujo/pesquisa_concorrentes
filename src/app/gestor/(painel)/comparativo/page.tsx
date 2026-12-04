@@ -100,7 +100,7 @@ export default async function ComparativoPage({
   const idEmp = Number(searchParams.emp) || emps[0]?.id;
   const dados = idEmp ? await montarComparativo(idEmp, mes) : null;
   const cols = dados?.colunas ?? [];
-  const comAtendimento = cols.filter((c) => !c.proprio && c.notaGeral !== null);
+  const comAtendimento = cols.filter((c) => c.notaGeral !== null);
 
   return (
     <div className="grid gap-6">
@@ -173,9 +173,10 @@ export default async function ComparativoPage({
               </table>
             </div>
             <p className="text-xs text-ink/50">
-              Preço, entrada, fluxo, área e entrega: visita do Cliente Oculto concluída na competência (a mais recente do mês); sem visita no mês,
+              {cols[0]?.nome ?? "Sousa"}: preços do CV e condições do Comitê de vendas (dados do sistema, não a visita do Cliente Oculto).
+              Concorrentes: preço, entrada, fluxo, área e entrega da visita do Cliente Oculto concluída na competência (a mais recente do mês); sem visita no mês,
               a última visita dos 3 meses anteriores (com o mês indicado no topo da coluna); sem ela, n/i.
-              Estoque e VSO: dados próprios (CV) e coletas da Pesquisa no mês; sem pesquisa, a tabela importada (indicada abaixo do valor) e, sem ela, o último dado dos 3 meses anteriores, também indicado.
+              Estoque e VSO: dados próprios (CV) e coletas da Pesquisa no mês; sem pesquisa, a tabela importada (indicada abaixo do valor) e, sem ela, o último mês coletado, também indicado.
               VSO líquido = vendas ÷ (estoque + vendas); VSO bruto = vendas ÷ total de unidades do cadastro; estoque bruto = estoque + vendas. n/i = não informado.
             </p>
             {cols[0]?.comite && (
@@ -224,25 +225,31 @@ export default async function ComparativoPage({
           <section className="grid gap-3">
             <div>
               <h2 className="text-lg font-bold text-ink">Atendimento (cliente oculto)</h2>
-              <p className="text-xs text-ink/50">Contexto secundário. Nota geral calibrada pelo Coordenador de Market Share.</p>
+              <p className="text-xs text-ink/50">Contexto secundário. Nota geral calibrada pelo Coordenador de Market Share, da última pesquisa feita (nossa e dos concorrentes).</p>
             </div>
             {comAtendimento.length === 0 ? (
-              <p className="card text-sm text-ink/60">Nenhuma visita de cliente oculto concluída na competência nem nos 3 meses anteriores para os concorrentes deste empreendimento.</p>
+              <p className="card text-sm text-ink/60">Nenhuma visita de cliente oculto concluída até esta competência para este empreendimento e seus concorrentes.</p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {comAtendimento.map((c) => {
                   const f = faixa(c.notaGeral!);
                   return (
-                    <div key={c.nome} className="card grid content-start gap-2">
-                      <div className="font-bold text-ink">{c.nome}</div>
+                    <div key={c.nome} className={`card grid content-start gap-2 ${c.proprio ? "border-2 !border-[var(--brand)]" : ""}`}
+                      style={c.proprio ? { background: FUNDO_SOUSA } : undefined}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`font-bold ${c.proprio ? "text-[var(--brand-text)]" : "text-ink"}`}>{c.nome}</span>
+                        {c.visitaAtendimento?.mes && (
+                          <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold text-ink/70">Pesquisa de {mesCurto(c.visitaAtendimento.mes)}</span>
+                        )}
+                      </div>
                       <div className="flex items-center gap-2">
                         <span className="text-2xl font-bold tabular-nums text-ink">{c.notaGeral!.toFixed(1).replace(".", ",")}</span>
                         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${f.cor}`}>{f.rotulo}</span>
                       </div>
                       <p className="text-sm text-ink/70">{c.resumo}</p>
-                      {c.visita && (
-                        <a className="text-xs font-semibold text-[var(--brand-text)]" href={`/cliente-oculto/coordenador.html?id=${encodeURIComponent(c.visita.id)}`}>
-                          Ver relatório {c.visita.id}{c.visita.data ? ` · visita de ${c.visita.data.split("-").reverse().join("/")}` : ""}
+                      {c.visitaAtendimento && (
+                        <a className="text-xs font-semibold text-[var(--brand-text)]" href={`/cliente-oculto/coordenador.html?id=${encodeURIComponent(c.visitaAtendimento.id)}`}>
+                          Ver relatório {c.visitaAtendimento.id}{c.visitaAtendimento.data ? ` · visita de ${c.visitaAtendimento.data.split("-").reverse().join("/")}` : ""}
                         </a>
                       )}
                     </div>

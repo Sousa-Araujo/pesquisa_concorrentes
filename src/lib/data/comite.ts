@@ -6,7 +6,7 @@
 import "server-only";
 import { db } from "@/lib/db/pool";
 import {
-  chaveEmpreendimento, empreendimentosRepetidos, entregaComoData, ligarLinhas, normalizarLinhasIA, problemasDaLinha,
+  chaveEmpreendimento, empreendimentosDaLinha, empreendimentosRepetidos, entregaComoData, ligarLinhas, normalizarLinhasIA, problemasDaLinha,
   type CondicaoComite, type EmpreendimentoCadastro, type LinhaComite,
 } from "@/lib/domain/comite";
 import { ErroIA } from "@/lib/ia/comum";
@@ -155,11 +155,12 @@ export async function aprovarComite(id: string, idUsuario: string): Promise<{ ok
     );
     await cliente.query(`delete from comite_condicoes where id_comite = $1`, [id]);
     for (const l of linhas) {
-      await cliente.query(
+      // A mesma condição vale para o empreendimento da linha e para os outros escolhidos nela.
+      for (const idEmp of empreendimentosDaLinha(l)) await cliente.query(
         `insert into comite_condicoes (id_comite, id_empreendimento, produto, regional, previsao_entrega, entrega, parcelas_pre, parcelas_pos,
                                        pos_percentual, desconto_financiado_pct, desconto_financiado_obs, desconto_avista_pct, desconto_avista_obs)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-        [id, l.idEmpreendimento, l.produto, l.regional || null, l.previsaoEntrega || null, entregaComoData(l.previsaoEntrega),
+        [id, idEmp, l.produto, l.regional || null, l.previsaoEntrega || null, entregaComoData(l.previsaoEntrega),
           l.parcelasPre, l.parcelasPos, l.posPercentual, l.descontoFinanciado, l.descontoFinanciadoObs || null,
           l.descontoAvista, l.descontoAvistaObs || null],
       );

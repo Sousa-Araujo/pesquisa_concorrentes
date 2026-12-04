@@ -28,7 +28,7 @@ export async function recusar(id: string, motivo: string): Promise<{ ok: true }>
   return { ok: true };
 }
 
-/** Exclui o comitê; se já estava aprovado, o Quadro Comparativo volta a usar a visita do Cliente Oculto. */
+/** Exclui o comitê; se já estava aprovado, a coluna da Sousa no Quadro Comparativo perde essas condições. */
 export async function excluir(id: string): Promise<{ ok: true }> {
   await exigirPermissao("comiteVendas");
   await excluirComite(id);

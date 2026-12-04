@@ -13,7 +13,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import type { Comite } from "@/lib/data/comite";
 import {
-  empreendimentosRepetidos, linhaVazia, lerPercentualOuTexto, prazoAteEntrega, problemasDaLinha, type LinhaComite,
+  empreendimentosDaLinha, empreendimentosRepetidos, linhaVazia, lerPercentualOuTexto, prazoAteEntrega, problemasDaLinha, type LinhaComite,
 } from "@/lib/domain/comite";
 import { confirmar } from "@/lib/cliente/dialogo";
 import LendoComIA, { type EtapaLeitura } from "../../LendoComIA";
@@ -42,7 +42,7 @@ export default function ConferenciaComite({ comite, cadastro, iaConfigurada }: {
   const repetidos = useMemo(() => new Set(empreendimentosRepetidos(linhas)), [linhas]);
   const resumo = useMemo(() => {
     const ativas = linhas.filter((l) => !l.ignorar);
-    const comPendencia = ativas.filter((l) => problemasDaLinha(l).length > 0 || (l.idEmpreendimento !== null && repetidos.has(l.idEmpreendimento)));
+    const comPendencia = ativas.filter((l) => problemasDaLinha(l).length > 0 || empreendimentosDaLinha(l).some((id) => repetidos.has(id)));
     return { total: linhas.length, ignoradas: linhas.length - ativas.length, pendentes: comPendencia.length, prontas: ativas.length - comPendencia.length };
   }, [linhas, repetidos]);
 
@@ -76,7 +76,7 @@ export default function ConferenciaComite({ comite, cadastro, iaConfigurada }: {
     const ok = await confirmar({
       titulo: "Excluir este comitê?",
       mensagem: comite.status === "aprovado"
-        ? "Ele já foi aprovado: o Quadro Comparativo volta a usar os dados da visita do Cliente Oculto. O PDF enviado também é apagado."
+        ? "Ele já foi aprovado: a coluna da Sousa no Quadro Comparativo fica sem desconto, parcelas, prazo e entrega desta vigência. O PDF enviado também é apagado."
         : "O PDF enviado também é apagado.",
       textoConfirmar: "Excluir", perigo: true,
     });
@@ -97,6 +97,7 @@ export default function ConferenciaComite({ comite, cadastro, iaConfigurada }: {
 
   const st = STATUS_COMITE[comite.status];
   const opcoes = useMemo(() => cadastro.map((c) => <option key={c.id} value={c.id}>{c.nome} — {c.cidade}</option>), [cadastro]);
+  const nomeDe = useMemo(() => new Map(cadastro.map((c) => [c.id, c.nome])), [cadastro]);
 
   return (
     <div className="grid gap-5">
@@ -155,7 +156,7 @@ export default function ConferenciaComite({ comite, cadastro, iaConfigurada }: {
 
       <section className="grid gap-2" aria-label="Produtos do comitê">
         <p className="text-xs text-ink/50">
-          O empreendimento do cadastro é sugerido pelo nome: confira antes de aprovar. Pré-chaves = &ldquo;Ato + Parc.&rdquo; · Pós-chaves = Pré-soluto (nº de parcelas) · Desconto = máximo por venda (percentual; se o PDF traz uma exceção em texto, ela fica como está e não entra no Quadro) ·
+          O empreendimento do cadastro é sugerido pelo nome: confira antes de aprovar. Em &ldquo;+ Aplicar também a…&rdquo; dá para usar as mesmas condições em outros empreendimentos (ex.: Ravenna I com as do Ravenna II). Pré-chaves = &ldquo;Ato + Parc.&rdquo; · Pós-chaves = Pré-soluto (nº de parcelas) · Desconto = máximo por venda (percentual; se o PDF traz uma exceção em texto, ela fica como está e não entra no Quadro) ·
           Prazo = meses de {dataBR(referencia)} até a entrega.
         </p>
         <div className="card overflow-x-auto p-0">
@@ -180,7 +181,13 @@ export default function ConferenciaComite({ comite, cadastro, iaConfigurada }: {
                 <tr><td colSpan={11} className="px-4 py-8 text-center text-ink/50">Nenhuma linha lida. {podeConferir ? "Use \"Incluir linha\" para preencher à mão." : ""}</td></tr>
               )}
               {linhas.map((l, i) => {
-                const problemas = [...problemasDaLinha(l), ...(l.idEmpreendimento !== null && !l.ignorar && repetidos.has(l.idEmpreendimento) ? ["Este empreendimento já está em outra linha."] : [])];
+                const emOutra = l.ignorar ? [] : empreendimentosDaLinha(l).filter((id) => repetidos.has(id));
+                const problemas = [...problemasDaLinha(l), ...(emOutra.length
+                  ? [emOutra.length === 1 && emOutra[0] === l.idEmpreendimento
+                    ? "Este empreendimento já está em outra linha."
+                    : `Já em outra linha: ${emOutra.map((id) => nomeDe.get(id) ?? id).join(", ")}.`]
+                  : [])];
+                const outros = l.outrosEmpreendimentos ?? [];
                 const prazo = prazoAteEntrega(l.previsaoEntrega, referencia);
                 return [
                   <tr key={`l${i}`} className={`${problemas.length ? "bg-[var(--warning-tint)]" : ""} ${l.ignorar ? "opacity-50" : ""}`}>
@@ -188,10 +195,38 @@ export default function ConferenciaComite({ comite, cadastro, iaConfigurada }: {
                     <td className="px-3 py-2"><input className={`${celula} min-w-[170px]`} value={l.produto} disabled={!podeConferir} aria-label="Produto no PDF" onChange={(e) => atualizar(i, { produto: e.target.value })} /></td>
                     <td className="px-3 py-2">
                       <select className={`${celula} min-w-[200px]`} value={l.idEmpreendimento ?? ""} disabled={!podeConferir} aria-label={`Empreendimento de ${l.produto}`}
-                        onChange={(e) => atualizar(i, { idEmpreendimento: e.target.value ? Number(e.target.value) : null })}>
+                        onChange={(e) => {
+                          const novo = e.target.value ? Number(e.target.value) : null;
+                          atualizar(i, { idEmpreendimento: novo, outrosEmpreendimentos: novo ? outros.filter((o) => o !== novo) : [] });
+                        }}>
                         <option value="">Escolha…</option>
                         {opcoes}
                       </select>
+                      {outros.length > 0 && (
+                        <div className="mt-1 flex max-w-[260px] flex-wrap gap-1">
+                          {outros.map((o) => (
+                            <span key={o} className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold text-ink/80">
+                              + {nomeDe.get(o) ?? `#${o}`}
+                              {podeConferir && (
+                                <button type="button" className="text-ink/50 hover:text-[var(--critical-ink)]" aria-label={`Tirar ${nomeDe.get(o) ?? o} desta linha`}
+                                  onClick={() => atualizar(i, { outrosEmpreendimentos: outros.filter((x) => x !== o) })}>×</button>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {podeConferir && l.idEmpreendimento !== null && (
+                        <select className={`${celula} mt-1 min-w-[200px] text-xs text-ink/70`} value="" aria-label={`Aplicar as condições de ${l.produto} também a outro empreendimento`}
+                          onChange={(e) => {
+                            const n = Number(e.target.value);
+                            if (n) atualizar(i, { outrosEmpreendimentos: [...outros, n] });
+                          }}>
+                          <option value="">+ Aplicar também a…</option>
+                          {cadastro.filter((c) => c.id !== l.idEmpreendimento && !outros.includes(c.id)).map((c) => (
+                            <option key={c.id} value={c.id}>{c.nome} — {c.cidade}</option>
+                          ))}
+                        </select>
+                      )}
                     </td>
                     <td className="px-3 py-2"><input className={`${celula} w-28`} value={l.previsaoEntrega} placeholder="junho/27" disabled={!podeConferir} aria-label={`Entrega de ${l.produto}`} onChange={(e) => atualizar(i, { previsaoEntrega: e.target.value })} /></td>
                     <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink/70">{prazo === null ? "—" : prazo === 0 ? "Pronto" : `${prazo} ${prazo === 1 ? "mês" : "meses"}`}</td>

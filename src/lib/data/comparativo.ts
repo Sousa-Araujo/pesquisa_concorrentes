@@ -1,20 +1,19 @@
 /**
  * Dados do Comparativo Sousa x concorrentes (dashboard da Diretoria), para
  * um empreendimento Sousa e uma competência:
- *  - preço, entrada, fluxo, área e entrega: da visita do Cliente Oculto
- *    concluída mais recente na competência; sem visita no mês, a mais recente
- *    dos MESES_RETROATIVOS meses anteriores, marcada com o mês (senão, n/i);
+ *  - concorrentes, preço, entrada, fluxo, área e entrega: da visita do Cliente
+ *    Oculto concluída mais recente na competência; sem visita no mês, a mais
+ *    recente dos MESES_RETROATIVOS meses anteriores, marcada com o mês (senão, n/i);
+ *  - Sousa: só os dados do sistema, nunca a visita: ticket de tabela do
+ *    estoque e ticket com desconto (valor de contrato) do CV; desconto %,
+ *    parcelas pré e pós-chaves, prazo e entrega do Comitê de vendas aprovado;
  *  - estoque e vendas: dados próprios (vindos do BI do CV ou digitados) e
  *    coletas da Pesquisa no mês (do agente ou da tabela importada, marcada
- *    "Tabela"); sem dado no mês, o último mês anterior com dado (até
- *    MESES_RETROATIVOS meses antes), marcado;
+ *    "Tabela"); sem dado no mês, o último mês com dado, sem limite, marcado;
  *  - VSO líquido = vendas ÷ (estoque + vendas); VSO bruto = vendas ÷ total
  *    de unidades do cadastro; estoque bruto = estoque + vendas;
- *  - Sousa com dados do CV: ticket de tabela do estoque e ticket com desconto
- *    (valor de contrato) das vendas do mês substituem os preços da visita;
- *  - Sousa com Comitê de vendas aprovado para a competência: desconto %,
- *    parcelas pré e pós-chaves, prazo e entrega vêm do comitê;
- *  - atendimento: nota geral calibrada da mesma visita.
+ *  - atendimento: nota geral calibrada da última visita feita (até o fim da
+ *    competência, sem limite), da Sousa e de cada concorrente.
  * Visitas antigas, de antes da ligação com o cadastro, são reconhecidas pelo
  * nome do empreendimento/concorrente.
  */
@@ -34,6 +33,8 @@ export interface ColunaComparativo {
   visita: { id: string; data: string | null } | null;
   /** Mês (YYYY-MM-01) da visita, quando é de um mês anterior ao escolhido. */
   mesVisita: string | null;
+  /** Última visita feita (base do atendimento), com o mês quando é anterior ao escolhido. */
+  visitaAtendimento: { id: string; data: string | null; mes: string | null } | null;
   preco: Preco;
   parcelasPre: number | null;
   parcelasPos: number | null;
@@ -71,8 +72,12 @@ export interface Comparativo {
 
 const GRAVIDADE = { critica: 4, alta: 3, moderada: 2, baixa: 1 } as Record<string, number>;
 
-/** Início da janela de dados retroativos ($n = competência). */
-const desde = (n: number) => `($${n}::date - interval '${MESES_RETROATIVOS} months')`;
+/** "AAAA-MM-01" menos n meses. */
+function mesesAntes(mesAno: string, n: number): string {
+  const [a, m] = mesAno.split("-").map(Number);
+  const d = new Date(Date.UTC(a, m - 1 - n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-01`;
+}
 
 export async function montarComparativo(idEmpreendimento: number, mesAno: string): Promise<Comparativo | null> {
   const pool = db();
@@ -85,20 +90,20 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
     pool.query<{ id_concorrente: number; concorrente: string; link_maps: string | null; total_unidades: number | null }>(
       `select id_concorrente, concorrente, link_maps, total_unidades from concorrentes
         where id_empreendimento = $1 and ativo order by concorrente`, [idEmpreendimento]),
-    // Sem dado no mês escolhido, usa o último mês anterior com dado (até 3 meses antes) e mostra qual.
+    // Sem dado no mês escolhido, usa o último mês anterior com dado (sem limite) e mostra qual.
     pool.query<{ estoque: number; vendas: number; ticket_tabela_centavos: string | null; ticket_desconto_centavos: string | null; mes: string }>(
       `select estoque, vendas, ticket_tabela_centavos, ticket_desconto_centavos, to_char(mes_ano, 'YYYY-MM-DD') as mes
-         from dados_proprios_mensais where id_empreendimento = $1 and mes_ano <= $2 and mes_ano >= ${desde(2)}
+         from dados_proprios_mensais where id_empreendimento = $1 and mes_ano <= $2
         order by mes_ano desc limit 1`,
       [idEmpreendimento, mesAno]),
     pool.query<{ id_concorrente: number; estoque: number; vendas: number; mes: string; origem: string }>(
       `select distinct on (cm.id_concorrente) cm.id_concorrente, cm.estoque, cm.vendas, to_char(cm.mes_ano, 'YYYY-MM-DD') as mes, cm.origem
          from coletas_mensais cm
          join concorrentes c on c.id_concorrente = cm.id_concorrente
-        where c.id_empreendimento = $1 and cm.mes_ano <= $2 and cm.mes_ano >= ${desde(2)}
+        where c.id_empreendimento = $1 and cm.mes_ano <= $2
         order by cm.id_concorrente, cm.mes_ano desc`, [idEmpreendimento, mesAno]),
-    // Visitas concluídas na competência ou nos 3 meses anteriores (data da visita; sem ela, a da
-    // conclusão), a mais recente primeiro: sem visita no mês, vale a última da janela.
+    // Visitas concluídas até o fim da competência (data da visita; sem ela, a da conclusão), a mais
+    // recente primeiro. O quadro só usa a dos últimos 3 meses; o atendimento, a última que houver.
     pool.query(
       `select id, tipo_empreendimento, id_empreendimento, id_concorrente, empreendimento_texto, construtora_texto,
               to_char(data_visita, 'YYYY-MM-DD') as data_visita, valor_unidade_centavos, valor_ato_centavos,
@@ -107,7 +112,6 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
               to_char(date_trunc('month', coalesce(data_visita, (concluida_em at time zone 'America/Sao_Paulo')::date)), 'YYYY-MM-DD') as mes_visita
          from co_avaliacoes
         where status = 'Concluída' and not excluida and not coalesce(somente_previa, false)
-          and coalesce(data_visita, (concluida_em at time zone 'America/Sao_Paulo')::date) >= ${desde(1)}
           and coalesce(data_visita, (concluida_em at time zone 'America/Sao_Paulo')::date) < ($1::date + interval '1 month')
         order by data_visita desc nulls last, concluida_em desc`, [mesAno]),
     condicaoDoComite(idEmpreendimento, mesAno),
@@ -118,6 +122,9 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
     && (v.id_empreendimento === idEmpreendimento || (!v.id_empreendimento && nomeComparavel(v.empreendimento_texto) === nomeEmp)));
   const visitaDe = (c: { id_concorrente: number; concorrente: string }) => visitas.find((v) => v.tipo_empreendimento === "concorrente"
     && (v.id_concorrente === c.id_concorrente || (!v.id_concorrente && nomeComparavel(v.empreendimento_texto) === nomeComparavel(c.concorrente))));
+  // No quadro, a visita do concorrente só vale se for dos últimos MESES_RETROATIVOS meses.
+  const inicioJanela = mesesAntes(mesAno, MESES_RETROATIVOS);
+  const naJanela = (v: Record<string, unknown> | undefined) => (v && String(v.mes_visita) >= inicioJanela ? v : undefined);
 
   const usadas = [visitaSousa, ...concorrentes.map(visitaDe)].filter(Boolean).map((v) => v!.id as string);
   const { rows: pilares } = usadas.length
@@ -128,7 +135,8 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
     : { rows: [] as Record<string, unknown>[] };
 
   function coluna(
-    nome: string, proprio: boolean, v: Record<string, unknown> | undefined, estoque: number | null, vendas: number | null,
+    nome: string, proprio: boolean, v: Record<string, unknown> | undefined, va: Record<string, unknown> | undefined,
+    estoque: number | null, vendas: number | null,
     mesDados: string | null, totalUnidades: number | null, fonte: "tabela" | null,
     precoCV?: { tabela: number | null; desconto: number | null }, comite?: CondicaoComite | null,
   ): ColunaComparativo {
@@ -167,10 +175,10 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
     }, comite ?? null, mesAno);
     preco = { ...preco, descontoPct: ind.descontoPct };
     const giro = calcularGiro(estoque, vendas);
-    const meus = v ? pilares.filter((p) => p.avaliacao_id === v.id && p.avaliado) : [];
+    const meus = va ? pilares.filter((p) => p.avaliacao_id === va.id && p.avaliado) : [];
     const notas = meus.map((p) => (p.nota_calibrada === null ? null : Number(p.nota_calibrada)));
     const validas = notas.filter((n): n is number => n !== null);
-    const gap = v ? gaps.filter((g) => g.avaliacao_id === v.id)
+    const gap = va ? gaps.filter((g) => g.avaliacao_id === va.id)
       .sort((a, b) => (GRAVIDADE[String(b.gravidade)] ?? 0) - (GRAVIDADE[String(a.gravidade)] ?? 0))[0] : undefined;
     return {
       nome,
@@ -178,6 +186,11 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
       proprio,
       visita: v ? { id: String(v.id), data: (v.data_visita as string | null) ?? null } : null,
       mesVisita: v && v.mes_visita && v.mes_visita !== mesAno ? String(v.mes_visita) : null,
+      visitaAtendimento: va ? {
+        id: String(va.id),
+        data: (va.data_visita as string | null) ?? null,
+        mes: va.mes_visita && va.mes_visita !== mesAno ? String(va.mes_visita) : null,
+      } : null,
       preco,
       parcelasPre: ind.parcelasPre,
       parcelasPos: ind.parcelasPos,
@@ -195,7 +208,7 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
       mesesZerar: giro.mesesZerar,
       giro: giro.giro,
       notaGeral: validas.length ? validas.reduce((a, b) => a + b, 0) / validas.length : null,
-      resumo: v && validas.length
+      resumo: va && validas.length
         ? resumoAtendimento(meus.map((p) => ({ key: String(p.pilar_key), nota: p.nota_calibrada === null ? null : Number(p.nota_calibrada) })),
           gap ? String(gap.gap) : null)
         : null,
@@ -205,7 +218,8 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
   }
 
   const colunas = [
-    coluna(emp.empreendimento, true, visitaSousa, proprio?.estoque ?? null, proprio?.vendas ?? null, proprio?.mes ?? null,
+    // Sousa: nada da visita no quadro (só CV e comitê); a visita entra só no atendimento.
+    coluna(emp.empreendimento, true, undefined, visitaSousa, proprio?.estoque ?? null, proprio?.vendas ?? null, proprio?.mes ?? null,
       emp.total_unidades, null, {
       tabela: proprio?.ticket_tabela_centavos ? Number(proprio.ticket_tabela_centavos) / 100 : null,
       desconto: proprio?.ticket_desconto_centavos ? Number(proprio.ticket_desconto_centavos) / 100 : null,
@@ -213,7 +227,7 @@ export async function montarComparativo(idEmpreendimento: number, mesAno: string
     ...concorrentes.map((c) => {
       const col = coletas.find((x) => x.id_concorrente === c.id_concorrente);
       return {
-        ...coluna(c.concorrente, false, visitaDe(c), col?.estoque ?? null, col?.vendas ?? null, col?.mes ?? null,
+        ...coluna(c.concorrente, false, naJanela(visitaDe(c)), visitaDe(c), col?.estoque ?? null, col?.vendas ?? null, col?.mes ?? null,
           c.total_unidades, col?.origem === "tabela" ? "tabela" : null),
         linkMaps: c.link_maps,
       };
