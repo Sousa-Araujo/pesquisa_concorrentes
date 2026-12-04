@@ -39,6 +39,12 @@ export interface LinhaComite {
    * (ex.: o PDF traz só o Ravenna II e o Ravenna I segue as mesmas regras).
    */
   outrosEmpreendimentos?: number[];
+  /**
+   * Quando mais de uma linha usa o mesmo empreendimento (ex.: SAFIRA M1 e
+   * SAFIRA M2 → Residencial Safira II), a marcada é a que vale no Quadro
+   * Comparativo. Sem marca, vale a primeira.
+   */
+  valeNoQuadro?: boolean;
   /** Produto que não entra no sistema (ex.: fora do cadastro): não é gravado na aprovação. */
   ignorar: boolean;
 }
@@ -134,6 +140,7 @@ export function sanearLinhas(brutas: unknown): LinhaComite[] {
       outrosEmpreendimentos: Array.isArray(r.outrosEmpreendimentos)
         ? [...new Set(r.outrosEmpreendimentos.map(Number).filter((n) => Number.isInteger(n) && n > 0 && n !== id))].slice(0, 20)
         : [],
+      valeNoQuadro: r.valeNoQuadro === true,
       ignorar: r.ignorar === true,
     }];
   });
@@ -248,7 +255,7 @@ export function empreendimentosDaLinha(l: LinhaComite): number[] {
   return [...new Set([l.idEmpreendimento, ...(l.outrosEmpreendimentos ?? [])])];
 }
 
-/** Empreendimentos escolhidos em mais de uma linha (cada um só pode ter uma condição por comitê). */
+/** Empreendimentos escolhidos em mais de uma linha (o Quadro usa só uma delas: ver linhaQueVale). */
 export function empreendimentosRepetidos(linhas: readonly LinhaComite[]): number[] {
   const vistos = new Set<number>();
   const repetidos = new Set<number>();
@@ -260,6 +267,31 @@ export function empreendimentosRepetidos(linhas: readonly LinhaComite[]): number
     }
   }
   return [...repetidos];
+}
+
+/**
+ * Para cada empreendimento, o índice da linha cujas condições valem no Quadro
+ * Comparativo: a marcada como "Vale no Quadro" ou, sem marca, a primeira.
+ * Linhas ignoradas não contam.
+ */
+export function linhaQueVale(linhas: readonly LinhaComite[]): Map<number, number> {
+  const vale = new Map<number, number>();
+  linhas.forEach((l, i) => {
+    if (l.ignorar) return;
+    for (const id of empreendimentosDaLinha(l)) {
+      const atual = vale.get(id);
+      if (atual === undefined || (l.valeNoQuadro && !linhas[atual].valeNoQuadro)) vale.set(id, i);
+    }
+  });
+  return vale;
+}
+
+/** Marca a linha i como a que vale no Quadro e desmarca as outras do mesmo empreendimento. */
+export function escolherNoQuadro(linhas: readonly LinhaComite[], i: number): LinhaComite[] {
+  const id = linhas[i]?.idEmpreendimento;
+  if (!id) return [...linhas];
+  return linhas.map((l, j) => (j === i ? { ...l, valeNoQuadro: true }
+    : empreendimentosDaLinha(l).includes(id) && l.valeNoQuadro ? { ...l, valeNoQuadro: false } : l));
 }
 
 /** Condição aprovada de um empreendimento, como o Quadro Comparativo a usa. */

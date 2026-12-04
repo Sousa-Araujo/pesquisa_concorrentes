@@ -6,7 +6,7 @@
 import "server-only";
 import { db } from "@/lib/db/pool";
 import {
-  chaveEmpreendimento, empreendimentosDaLinha, empreendimentosRepetidos, entregaComoData, ligarLinhas, normalizarLinhasIA, problemasDaLinha,
+  chaveEmpreendimento, empreendimentosDaLinha, entregaComoData, linhaQueVale, ligarLinhas, normalizarLinhasIA, problemasDaLinha,
   type CondicaoComite, type EmpreendimentoCadastro, type LinhaComite,
 } from "@/lib/domain/comite";
 import { ErroIA } from "@/lib/ia/comum";
@@ -145,18 +145,15 @@ export async function aprovarComite(id: string, idUsuario: string): Promise<{ ok
       await cliente.query("rollback");
       return { ok: false, erro: `${comProblema.length} linha(s) ainda com pendência (ex.: ${comProblema[0].produto}). Corrija ou marque para ignorar.` };
     }
-    if (empreendimentosRepetidos(linhas).length) {
-      await cliente.query("rollback");
-      return { ok: false, erro: "Há empreendimentos escolhidos em mais de uma linha. Cada empreendimento só pode ter uma condição por comitê." };
-    }
     // Um novo comitê com a mesma vigência substitui o anterior (como no GDP).
     await cliente.query(
       `delete from comites_vendas where id <> $1 and status = 'aprovado' and vigencia_inicio = $2 and vigencia_fim = $3`, [id, c.ini, c.fim],
     );
     await cliente.query(`delete from comite_condicoes where id_comite = $1`, [id]);
-    for (const l of linhas) {
-      // A mesma condição vale para o empreendimento da linha e para os outros escolhidos nela.
-      for (const idEmp of empreendimentosDaLinha(l)) await cliente.query(
+    // Um empreendimento em várias linhas (ex.: SAFIRA M1 e M2) grava só a linha que vale no Quadro.
+    const vale = linhaQueVale(linhas);
+    for (const [i, l] of linhas.entries()) {
+      for (const idEmp of empreendimentosDaLinha(l).filter((e) => vale.get(e) === i)) await cliente.query(
         `insert into comite_condicoes (id_comite, id_empreendimento, produto, regional, previsao_entrega, entrega, parcelas_pre, parcelas_pos,
                                        pos_percentual, desconto_financiado_pct, desconto_financiado_obs, desconto_avista_pct, desconto_avista_obs)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,

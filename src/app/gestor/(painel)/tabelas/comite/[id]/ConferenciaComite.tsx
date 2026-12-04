@@ -13,7 +13,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import type { Comite } from "@/lib/data/comite";
 import {
-  empreendimentosDaLinha, empreendimentosRepetidos, linhaVazia, lerPercentualOuTexto, prazoAteEntrega, problemasDaLinha, type LinhaComite,
+  empreendimentosDaLinha, empreendimentosRepetidos, escolherNoQuadro, linhaQueVale, linhaVazia, lerPercentualOuTexto, prazoAteEntrega, problemasDaLinha, type LinhaComite,
 } from "@/lib/domain/comite";
 import { confirmar } from "@/lib/cliente/dialogo";
 import LendoComIA, { type EtapaLeitura } from "../../LendoComIA";
@@ -42,9 +42,10 @@ export default function ConferenciaComite({ comite, cadastro, iaConfigurada }: {
   const repetidos = useMemo(() => new Set(empreendimentosRepetidos(linhas)), [linhas]);
   const resumo = useMemo(() => {
     const ativas = linhas.filter((l) => !l.ignorar);
-    const comPendencia = ativas.filter((l) => problemasDaLinha(l).length > 0 || empreendimentosDaLinha(l).some((id) => repetidos.has(id)));
+    const comPendencia = ativas.filter((l) => problemasDaLinha(l).length > 0);
     return { total: linhas.length, ignoradas: linhas.length - ativas.length, pendentes: comPendencia.length, prontas: ativas.length - comPendencia.length };
-  }, [linhas, repetidos]);
+  }, [linhas]);
+  const vale = useMemo(() => linhaQueVale(linhas), [linhas]);
 
   const atualizar = (i: number, parcial: Partial<LinhaComite>) => setLinhas((ls) => ls.map((l, j) => (j === i ? { ...l, ...parcial } : l)));
   const desconto = (i: number, qual: "Financiado" | "Avista", valor: string) => {
@@ -156,24 +157,24 @@ export default function ConferenciaComite({ comite, cadastro, iaConfigurada }: {
 
       <section className="grid gap-2" aria-label="Produtos do comitê">
         <p className="text-xs text-ink/50">
-          O empreendimento do cadastro é sugerido pelo nome: confira antes de aprovar. Em &ldquo;+ Aplicar também a…&rdquo; dá para usar as mesmas condições em outros empreendimentos (ex.: Ravenna I com as do Ravenna II). Pré-chaves = &ldquo;Ato + Parc.&rdquo; · Pós-chaves = Pré-soluto (nº de parcelas) · Desconto = máximo por venda (percentual; se o PDF traz uma exceção em texto, ela fica como está e não entra no Quadro) ·
+          O empreendimento do cadastro é sugerido pelo nome: confira antes de aprovar. Um empreendimento pode estar em mais de uma linha (ex.: SAFIRA M1 e M2); marque a que &ldquo;Vale no Quadro&rdquo; (sem marca, vale a primeira). Pré-chaves = &ldquo;Ato + Parc.&rdquo; · Pós-chaves = Pré-soluto (nº de parcelas) · Desconto = máximo por venda (percentual; se o PDF traz uma exceção em texto, ela fica como está e não entra no Quadro) ·
           Prazo = meses de {dataBR(referencia)} até a entrega.
         </p>
         <div className="card overflow-x-auto p-0">
-          <table className="w-full min-w-[1180px] text-sm">
+          <table className="w-full min-w-[900px] text-[13px]">
             <thead>
               <tr className="border-b border-[var(--line)] text-left text-xs text-ink/50">
-                <th className="px-3 py-3 font-medium">Reg.</th>
-                <th className="px-3 py-3 font-medium">Produto no PDF</th>
-                <th className="px-3 py-3 font-medium">Empreendimento do cadastro</th>
-                <th className="px-3 py-3 font-medium">Entrega</th>
-                <th className="px-3 py-3 text-right font-medium">Prazo</th>
-                <th className="px-3 py-3 font-medium">Pré-chaves</th>
-                <th className="px-3 py-3 font-medium">Pós-chaves</th>
-                <th className="px-3 py-3 font-medium">Pré-soluto %</th>
-                <th className="px-3 py-3 font-medium">Desc. financ. %</th>
-                <th className="px-3 py-3 font-medium">Desc. à vista %</th>
-                <th className="px-3 py-3 text-center font-medium">Ignorar</th>
+                <th className="px-1.5 py-2.5 font-medium">Reg.</th>
+                <th className="px-1.5 py-2.5 font-medium">Produto no PDF</th>
+                <th className="px-1.5 py-2.5 font-medium">Empreendimento do cadastro</th>
+                <th className="px-1.5 py-2.5 font-medium">Entrega</th>
+                <th className="px-1.5 py-2.5 text-right font-medium">Prazo</th>
+                <th className="px-1.5 py-2.5 font-medium">Pré-chaves</th>
+                <th className="px-1.5 py-2.5 font-medium">Pós-chaves</th>
+                <th className="px-1.5 py-2.5 font-medium">Pré-soluto %</th>
+                <th className="px-1.5 py-2.5 font-medium">Desc. financ. %</th>
+                <th className="px-1.5 py-2.5 font-medium">Desc. à vista %</th>
+                <th className="px-1.5 py-2.5 text-center font-medium">Ignorar</th>
               </tr>
             </thead>
             <tbody>
@@ -181,23 +182,21 @@ export default function ConferenciaComite({ comite, cadastro, iaConfigurada }: {
                 <tr><td colSpan={11} className="px-4 py-8 text-center text-ink/50">Nenhuma linha lida. {podeConferir ? "Use \"Incluir linha\" para preencher à mão." : ""}</td></tr>
               )}
               {linhas.map((l, i) => {
-                const emOutra = l.ignorar ? [] : empreendimentosDaLinha(l).filter((id) => repetidos.has(id));
-                const problemas = [...problemasDaLinha(l), ...(emOutra.length
-                  ? [emOutra.length === 1 && emOutra[0] === l.idEmpreendimento
-                    ? "Este empreendimento já está em outra linha."
-                    : `Já em outra linha: ${emOutra.map((id) => nomeDe.get(id) ?? id).join(", ")}.`]
-                  : [])];
+                const problemas = problemasDaLinha(l);
                 const outros = l.outrosEmpreendimentos ?? [];
+                // Mesmo empreendimento em mais de uma linha: escolhe-se qual vale no Quadro.
+                const repetido = !l.ignorar && l.idEmpreendimento !== null && repetidos.has(l.idEmpreendimento);
+                const valeAqui = repetido && vale.get(l.idEmpreendimento!) === i;
                 const prazo = prazoAteEntrega(l.previsaoEntrega, referencia);
                 return [
                   <tr key={`l${i}`} className={`${problemas.length ? "bg-[var(--warning-tint)]" : ""} ${l.ignorar ? "opacity-50" : ""}`}>
-                    <td className="px-3 py-2"><input className={`${celula} w-16 uppercase`} value={l.regional} maxLength={8} disabled={!podeConferir} aria-label={`Regional de ${l.produto}`} onChange={(e) => atualizar(i, { regional: e.target.value.toUpperCase() })} /></td>
-                    <td className="px-3 py-2"><input className={`${celula} min-w-[170px]`} value={l.produto} disabled={!podeConferir} aria-label="Produto no PDF" onChange={(e) => atualizar(i, { produto: e.target.value })} /></td>
-                    <td className="px-3 py-2">
-                      <select className={`${celula} min-w-[200px]`} value={l.idEmpreendimento ?? ""} disabled={!podeConferir} aria-label={`Empreendimento de ${l.produto}`}
+                    <td className="px-1.5 py-1.5"><input className={`${celula} w-12 uppercase`} value={l.regional} maxLength={8} disabled={!podeConferir} aria-label={`Regional de ${l.produto}`} onChange={(e) => atualizar(i, { regional: e.target.value.toUpperCase() })} /></td>
+                    <td className="px-1.5 py-1.5"><input className={`${celula} w-32`} value={l.produto} disabled={!podeConferir} aria-label="Produto no PDF" onChange={(e) => atualizar(i, { produto: e.target.value })} /></td>
+                    <td className="px-1.5 py-1.5">
+                      <select className={`${celula} w-48`} value={l.idEmpreendimento ?? ""} disabled={!podeConferir} aria-label={`Empreendimento de ${l.produto}`}
                         onChange={(e) => {
                           const novo = e.target.value ? Number(e.target.value) : null;
-                          atualizar(i, { idEmpreendimento: novo, outrosEmpreendimentos: novo ? outros.filter((o) => o !== novo) : [] });
+                          atualizar(i, { idEmpreendimento: novo, valeNoQuadro: false, outrosEmpreendimentos: novo ? outros.filter((o) => o !== novo) : [] });
                         }}>
                         <option value="">Escolha…</option>
                         {opcoes}
@@ -215,33 +214,29 @@ export default function ConferenciaComite({ comite, cadastro, iaConfigurada }: {
                           ))}
                         </div>
                       )}
-                      {podeConferir && l.idEmpreendimento !== null && (
-                        <select className={`${celula} mt-1 min-w-[200px] text-xs text-ink/70`} value="" aria-label={`Aplicar as condições de ${l.produto} também a outro empreendimento`}
-                          onChange={(e) => {
-                            const n = Number(e.target.value);
-                            if (n) atualizar(i, { outrosEmpreendimentos: [...outros, n] });
-                          }}>
-                          <option value="">+ Aplicar também a…</option>
-                          {cadastro.filter((c) => c.id !== l.idEmpreendimento && !outros.includes(c.id)).map((c) => (
-                            <option key={c.id} value={c.id}>{c.nome} — {c.cidade}</option>
-                          ))}
-                        </select>
+                      {repetido && (
+                        <label className={`mt-1 flex items-center gap-1.5 text-xs ${valeAqui ? "font-semibold text-[var(--good-ink)]" : "text-ink/60"}`}
+                          title="Este empreendimento está em mais de uma linha: o Quadro Comparativo usa só a marcada">
+                          <input type="radio" name={`vale-${l.idEmpreendimento}`} checked={valeAqui} disabled={!podeConferir}
+                            onChange={() => setLinhas((ls) => escolherNoQuadro(ls, i))} />
+                          Vale no Quadro
+                        </label>
                       )}
                     </td>
-                    <td className="px-3 py-2"><input className={`${celula} w-28`} value={l.previsaoEntrega} placeholder="junho/27" disabled={!podeConferir} aria-label={`Entrega de ${l.produto}`} onChange={(e) => atualizar(i, { previsaoEntrega: e.target.value })} /></td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink/70">{prazo === null ? "—" : prazo === 0 ? "Pronto" : `${prazo} ${prazo === 1 ? "mês" : "meses"}`}</td>
-                    <td className="px-3 py-2"><input className={`${celula} w-16`} inputMode="numeric" value={l.parcelasPre ?? ""} disabled={!podeConferir} aria-label={`Parcelas pré-chaves de ${l.produto}`} onChange={(e) => atualizar(i, { parcelasPre: apenasDigitos(e.target.value) })} /></td>
-                    <td className="px-3 py-2"><input className={`${celula} w-16`} inputMode="numeric" value={l.parcelasPos ?? ""} disabled={!podeConferir} aria-label={`Parcelas pós-chaves de ${l.produto}`} onChange={(e) => atualizar(i, { parcelasPos: apenasDigitos(e.target.value) })} /></td>
-                    <td className="px-3 py-2"><input className={`${celula} w-20`} type="number" min={0} max={100} step="0.01" value={l.posPercentual ?? ""} disabled={!podeConferir} aria-label={`Pré-soluto % de ${l.produto}`} onChange={(e) => atualizar(i, { posPercentual: e.target.value === "" ? null : Number(e.target.value) })} /></td>
-                    <td className="px-3 py-2">
-                      <input className={`${celula} ${l.descontoFinanciadoObs ? "min-w-[200px]" : "w-20"}`} inputMode="decimal" value={pctTxt(l.descontoFinanciado, l.descontoFinanciadoObs)} disabled={!podeConferir}
+                    <td className="px-1.5 py-1.5"><input className={`${celula} w-[6.75rem]`} value={l.previsaoEntrega} placeholder="junho/27" disabled={!podeConferir} aria-label={`Entrega de ${l.produto}`} onChange={(e) => atualizar(i, { previsaoEntrega: e.target.value })} /></td>
+                    <td className="whitespace-nowrap px-1.5 py-1.5 text-right tabular-nums text-ink/70">{prazo === null ? "—" : prazo === 0 ? "Pronto" : `${prazo} ${prazo === 1 ? "mês" : "meses"}`}</td>
+                    <td className="px-1.5 py-1.5"><input className={`${celula} w-11`} inputMode="numeric" value={l.parcelasPre ?? ""} disabled={!podeConferir} aria-label={`Parcelas pré-chaves de ${l.produto}`} onChange={(e) => atualizar(i, { parcelasPre: apenasDigitos(e.target.value) })} /></td>
+                    <td className="px-1.5 py-1.5"><input className={`${celula} w-11`} inputMode="numeric" value={l.parcelasPos ?? ""} disabled={!podeConferir} aria-label={`Parcelas pós-chaves de ${l.produto}`} onChange={(e) => atualizar(i, { parcelasPos: apenasDigitos(e.target.value) })} /></td>
+                    <td className="px-1.5 py-1.5"><input className={`${celula} w-14`} type="number" min={0} max={100} step="0.01" value={l.posPercentual ?? ""} disabled={!podeConferir} aria-label={`Pré-soluto % de ${l.produto}`} onChange={(e) => atualizar(i, { posPercentual: e.target.value === "" ? null : Number(e.target.value) })} /></td>
+                    <td className="px-1.5 py-1.5">
+                      <input className={`${celula} ${l.descontoFinanciadoObs ? "min-w-[140px]" : "w-14"}`} inputMode="decimal" value={pctTxt(l.descontoFinanciado, l.descontoFinanciadoObs)} disabled={!podeConferir}
                         title={l.descontoFinanciadoObs ? "Exceção em texto no PDF: não entra no Quadro Comparativo" : undefined} aria-label={`Desconto financiado de ${l.produto}`} onChange={(e) => desconto(i, "Financiado", e.target.value)} />
                     </td>
-                    <td className="px-3 py-2">
-                      <input className={`${celula} ${l.descontoAvistaObs ? "min-w-[200px]" : "w-20"}`} inputMode="decimal" value={pctTxt(l.descontoAvista, l.descontoAvistaObs)} disabled={!podeConferir}
+                    <td className="px-1.5 py-1.5">
+                      <input className={`${celula} ${l.descontoAvistaObs ? "min-w-[140px]" : "w-14"}`} inputMode="decimal" value={pctTxt(l.descontoAvista, l.descontoAvistaObs)} disabled={!podeConferir}
                         title={l.descontoAvistaObs ? "Exceção em texto no PDF" : undefined} aria-label={`Desconto à vista de ${l.produto}`} onChange={(e) => desconto(i, "Avista", e.target.value)} />
                     </td>
-                    <td className="px-3 py-2 text-center">
+                    <td className="px-1.5 py-1.5 text-center">
                       <div className="flex items-center justify-center gap-2">
                         <input type="checkbox" checked={l.ignorar} disabled={!podeConferir} aria-label={`Ignorar ${l.produto}`} onChange={(e) => atualizar(i, { ignorar: e.target.checked })} />
                         {podeConferir && (
@@ -254,7 +249,7 @@ export default function ConferenciaComite({ comite, cadastro, iaConfigurada }: {
                   </tr>,
                   problemas.length > 0 && podeConferir && (
                     <tr key={`p${i}`} className="bg-[var(--warning-tint)]"><td />
-                      <td colSpan={10} className="px-3 pb-2 text-xs text-[var(--warning-ink)]">{problemas.join(" ")}</td>
+                      <td colSpan={10} className="px-1.5 pb-2 text-xs text-[var(--warning-ink)]">{problemas.join(" ")}</td>
                     </tr>
                   ),
                 ];

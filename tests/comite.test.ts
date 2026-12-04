@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { temPermissao } from "../src/lib/auth/perfis";
 import {
-  aplicarComite, chaveEmpreendimento, empreendimentosDaLinha, empreendimentosRepetidos, entregaComoData, lerPercentualOuTexto, ligarEmpreendimento,
+  aplicarComite, chaveEmpreendimento, empreendimentosDaLinha, empreendimentosRepetidos, escolherNoQuadro, linhaQueVale, entregaComoData, lerPercentualOuTexto, ligarEmpreendimento,
   ligarLinhas, linhaVazia, normalizarLinhasIA, prazoAteEntrega, problemasDaLinha, sanearLinhas, type CondicaoComite,
 } from "../src/lib/domain/comite";
 
@@ -169,6 +169,16 @@ describe("conferência", () => {
     expect(empreendimentosRepetidos([multi, { ...ok, idEmpreendimento: 9 }])).toEqual([]);
     expect(empreendimentosRepetidos([multi, { ...ok, idEmpreendimento: 7 }])).toEqual([7]);
     expect(sanearLinhas([{ produto: "Ravenna", idEmpreendimento: 2, outrosEmpreendimentos: ["7", 2, "x", 7] }])[0].outrosEmpreendimentos).toEqual([7]);
+  });
+  it("mesmo empreendimento em duas linhas (SAFIRA M1 e M2): vale a marcada, ou a primeira", () => {
+    const m1 = { ...ok, produto: "SAFIRA M1", idEmpreendimento: 37 };
+    const m2 = { ...ok, produto: "SAFIRA M2", idEmpreendimento: 37 };
+    expect(linhaQueVale([m1, m2]).get(37)).toBe(0);
+    const escolhida = escolherNoQuadro([m1, m2], 1);
+    expect(escolhida.map((l) => l.valeNoQuadro ?? false)).toEqual([false, true]);
+    expect(linhaQueVale(escolhida).get(37)).toBe(1);
+    expect(linhaQueVale([m1, { ...m2, ignorar: true, valeNoQuadro: true }]).get(37)).toBe(0);
+    expect(problemasDaLinha(m2)).toEqual([]);
   });
 });
 

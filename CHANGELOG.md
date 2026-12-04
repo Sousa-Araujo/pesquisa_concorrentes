@@ -9,6 +9,12 @@ Como versionar e publicar: [docs/versionamento.md](docs/versionamento.md).
 
 Mudanças já feitas que ainda não entraram em uma versão.
 
+## [1.8.1] - 2026-12-04
+
+### Alterado
+- Comitê de vendas: o mesmo empreendimento pode estar em mais de uma linha do PDF (ex.: SAFIRA M1 e SAFIRA M2 → Residencial Safira II) sem bloquear a aprovação. Nas linhas repetidas, "Vale no Quadro" marca qual condição entra no Quadro Comparativo (sem marca, vale a primeira). Sai o "+ Aplicar também a…".
+- Comitê de vendas: colunas da conferência mais estreitas, para caber na tela sem rolar para o lado.
+
 ## [1.8.0] - 2026-12-04
 
 ### Adicionado
@@ -178,7 +184,8 @@ usuários.
 - Quando o mês escolhido não tem dado, o comparativo mostra o último mês disponível.
 - Dados dos empreendimentos Sousa sincronizados com o BI do CV a cada 30 minutos.
 
-[Não publicado]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.8.0...HEAD
+[Não publicado]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/Sousa-Araujo/pesquisa_concorrentes/compare/v1.6.2...v1.7.0
